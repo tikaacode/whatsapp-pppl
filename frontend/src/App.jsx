@@ -29,7 +29,7 @@ import {
   updateProfile,
   verifyOtp,
 } from './services/api';
-import { RetroPillButton, RetroWordmark } from './components/RetroUI';
+import { AmbientY2KCharms, RetroPillButton, RetroWordmark } from './components/RetroUI';
 import { AuthFlow } from './components/AuthFlow';
 import { Sidebar } from './components/Sidebar';
 import { ChatRoom } from './components/ChatRoom';
@@ -989,9 +989,10 @@ export default function App() {
       data-y2k-theme={activeTheme.id}
       className="y2k-stage-bg relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden select-none text-[#111300]"
     >
+      {isAuthenticated && <AmbientY2KCharms variant="stage" />}
       {/* Incoming SMS Notification Banner */}
       {smsBanner.visible && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md y2k-modal-card rounded-2xl p-3.5 flex items-start gap-3">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md y2k-modal-card y2k-sticker-pop rounded-2xl p-3.5 flex items-start gap-3">
           <div
             className="w-9 h-9 rounded-full border-[1.5px] border-[#111300] flex items-center justify-center shrink-0"
             style={{ backgroundColor: 'var(--y2k-badge-bg)' }}
@@ -1126,7 +1127,7 @@ export default function App() {
           {/* Right Workspace Pane */}
           <main
             className={`flex-1 h-full min-w-0 flex-col bg-white md:border-[1.5px] md:border-[#111300] md:shadow-[0_3px_0_#111300] md:rounded-[24px] overflow-hidden relative ${
-              mobileRightView ? 'flex' : 'hidden md:flex'
+              mobileRightView ? 'flex y2k-mobile-slide-in' : 'hidden md:flex'
             }`}
           >
             {rightPaneMode === 'CHAT' && (

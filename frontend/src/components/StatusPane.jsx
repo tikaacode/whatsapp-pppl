@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -61,9 +61,9 @@ export const StatusGallery = memo(function StatusGallery({
         <div>
           <h2 className="text-[17px] font-extrabold tracking-tight text-[#111300] flex items-center gap-1.5">
             <span>Galeri Status 24 Jam</span>
-            <Sparkles className="w-4 h-4 text-[#111300]" />
+            <Sparkles className="w-4 h-4 text-[#111300] y2k-sparkle-icon" />
           </h2>
-          <p className="text-[11.5px] font-semibold text-[#4c5146] mt-0.5">
+          <p className="text-[11.5px] font-semibold text-[var(--y2k-ink-soft)] mt-0.5">
             Ketuk kartu status untuk melihat atau buat pembaruan baru
           </p>
         </div>
@@ -129,7 +129,7 @@ export const StatusGallery = memo(function StatusGallery({
                     <div className="text-xs font-extrabold text-[#111300] truncate">
                       {card.isMineCard ? 'Status Saya' : card.name}
                     </div>
-                    <div className="text-[10.5px] font-semibold text-[#767b70] truncate">
+                    <div className="text-[10.5px] font-semibold text-[var(--y2k-ink-muted)] truncate">
                       {card.isMineCard
                         ? `${card.time} · ${card.count} status · ${card.viewersCount} dilihat`
                         : card.time}
@@ -146,13 +146,13 @@ export const StatusGallery = memo(function StatusGallery({
                   </span>
                 ) : !card.seen ? (
                   <span
-                    className="px-2.5 py-0.5 rounded-full border-[1.5px] border-[#111300] text-[10px] font-extrabold text-[#111300] shrink-0"
+                    className="px-2.5 py-0.5 rounded-full border-[1.5px] border-[#111300] text-[10px] font-extrabold text-[#111300] shrink-0 y2k-badge-pop"
                     style={{ backgroundColor: 'var(--y2k-badge-bg)' }}
                   >
                     Baru
                   </span>
                 ) : (
-                  <span className="text-[11px] font-bold text-[#767b70] shrink-0">
+                  <span className="text-[11px] font-bold text-[var(--y2k-ink-muted)] shrink-0">
                     Dilihat
                   </span>
                 )}
@@ -183,7 +183,7 @@ export const StatusGallery = memo(function StatusGallery({
                 Tambah Status Teks / Media
               </span>
             </div>
-            <div className="px-3.5 py-2.5 text-center text-[11px] font-bold text-[#4c5146]">
+            <div className="px-3.5 py-2.5 text-center text-[11px] font-bold text-[var(--y2k-ink-soft)]">
               Aktif otomatis selama 24 jam
             </div>
           </div>
@@ -368,7 +368,7 @@ export const StatusPrivacyPane = memo(function StatusPrivacyPane({
         </RetroCircleButton>
         <div>
           <h2 className="text-[17px] font-extrabold text-[#111300]">Privasi Status</h2>
-          <p className="text-[11px] font-semibold text-[#4c5146]">
+          <p className="text-[11px] font-semibold text-[var(--y2k-ink-soft)]">
             Atur siapa saja yang dapat melihat status 24 jam Anda
           </p>
         </div>
@@ -392,7 +392,7 @@ export const StatusPrivacyPane = memo(function StatusPrivacyPane({
                 </div>
                 <div>
                   <div className="text-sm font-extrabold text-[#111300]">{opt.title}</div>
-                  <div className="text-xs font-medium text-[#4c5146] mt-0.5 leading-relaxed">
+                  <div className="text-xs font-medium text-[var(--y2k-ink-soft)] mt-0.5 leading-relaxed">
                     {opt.desc}
                   </div>
                 </div>
@@ -401,7 +401,7 @@ export const StatusPrivacyPane = memo(function StatusPrivacyPane({
           })}
 
           {statusPrivacy !== 'semua_kontak' && (
-            <div className="y2k-panel rounded-2xl p-4 space-y-2">
+            <div className="y2k-panel y2k-sticker-pop rounded-2xl p-4 space-y-2">
               <div className="text-[11px] font-extrabold text-[#111300] flex items-center justify-between">
                 <span>
                   {statusPrivacy === 'kecuali_beberapa'
@@ -418,7 +418,11 @@ export const StatusPrivacyPane = memo(function StatusPrivacyPane({
                       key={contact.id}
                       type="button"
                       onClick={() => onToggleAudienceContact(contact.id)}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-[var(--y2k-row-hover)] flex items-center justify-between text-left text-xs font-bold cursor-pointer"
+                      className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left text-xs font-bold cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[var(--y2k-gloss-2)]'
+                          : 'hover:bg-[var(--y2k-row-hover)]'
+                      }`}
                     >
                       <span className="truncate">{contact.name}</span>
                       <span
@@ -459,6 +463,22 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
   onDelete,
   onClose,
 }) {
+  useEffect(() => {
+    if (!currentViewedStory || !viewingStoryDeck) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        if (showViewersDrawer) setShowViewersDrawer(false);
+        else onClose();
+      } else if (e.key === 'ArrowLeft' && viewingStoryDeck.items.length > 1) {
+        onPrev();
+      } else if (e.key === 'ArrowRight' && viewingStoryDeck.items.length > 1) {
+        onNext();
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [currentViewedStory, viewingStoryDeck, showViewersDrawer, setShowViewersDrawer, onPrev, onNext, onClose]);
+
   if (!currentViewedStory || !viewingStoryDeck) return null;
 
   return (
@@ -475,13 +495,23 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
           ? { backgroundColor: currentViewedStory.warna_latar }
           : undefined
       }
-      className={`absolute inset-0 z-40 ${
+      className={`absolute inset-0 z-40 y2k-modal-backdrop overflow-hidden ${
         currentViewedStory.hasKnownGradient !== false
           ? `bg-gradient-to-br ${currentViewedStory.gradient}`
           : ''
       } flex flex-col justify-between p-5 md:p-7 text-white cursor-pointer`}
     >
-      <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
+      {/* Top & bottom subtle contrast scrim for bright status media */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#111300]/40 to-transparent z-0"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#111300]/35 to-transparent z-0"
+      />
+
+      <div className="relative z-10 space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-1.5">
           {viewingStoryDeck.items.map((st, idx) => (
             <div key={st.id} className="flex-1 h-1.5 rounded-full bg-white/30 overflow-hidden">
@@ -534,7 +564,10 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
         </div>
       </div>
 
-      <div className="my-auto text-center px-3 space-y-4 max-w-xl mx-auto w-full">
+      <div
+        key={currentViewedStory.id}
+        className="relative z-10 my-auto text-center px-3 space-y-4 max-w-xl mx-auto w-full y2k-sticker-pop"
+      >
         {currentViewedStory.jenis_status === 'media' && currentViewedStory.path_media && (
           <div className="flex justify-center">
             <img
@@ -557,22 +590,22 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
       {viewingStoryDeck.isMine ? (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="flex flex-col items-center gap-2 max-w-md mx-auto w-full"
+          className="relative z-10 flex flex-col items-center gap-2 max-w-md mx-auto w-full"
         >
           {showViewersDrawer && (
-            <div className="w-full y2k-modal-card rounded-2xl p-3.5 max-h-40 overflow-y-auto no-scrollbar space-y-1.5 text-[#111300]">
+            <div className="w-full y2k-modal-card y2k-sticker-pop rounded-2xl p-3.5 max-h-40 overflow-y-auto no-scrollbar space-y-1.5 text-[#111300]">
               <div className="text-[11px] font-extrabold">
                 Dilihat oleh ({currentViewedStory.viewersCount})
               </div>
               {currentViewedStory.viewers.length === 0 ? (
-                <div className="text-[11px] text-[#767b70]">
+                <div className="text-[11px] text-[var(--y2k-ink-muted)]">
                   Belum ada kontak yang melihat status ini.
                 </div>
               ) : (
                 currentViewedStory.viewers.map((v) => (
                   <div key={v.id_pengguna} className="flex items-center justify-between text-[11px]">
                     <span className="font-bold truncate">{v.nama_profil}</span>
-                    <span className="text-[#767b70] shrink-0">{v.time_ago}</span>
+                    <span className="text-[var(--y2k-ink-muted)] shrink-0">{v.time_ago}</span>
                   </div>
                 ))
               )}
@@ -588,7 +621,7 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
           </RetroPillButton>
         </div>
       ) : (
-        <div className="text-center text-[11px] font-semibold text-white/85">
+        <div className="relative z-10 text-center text-[11px] font-semibold text-white/90">
           Ketuk di mana saja untuk menutup
         </div>
       )}

@@ -25,12 +25,12 @@ $appJsVersion  = @filemtime($appJsPath) ?: time();
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600;6..96,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600;6..96,700&family=Nunito:wght@500;600;700;800;900&display=swap"
         rel="stylesheet"
     >
     <link rel="stylesheet" href="assets/app/app.css?v=<?= htmlspecialchars((string)$appCssVersion, ENT_QUOTES, 'UTF-8') ?>">
 </head>
-<body class="studio-shell h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-white text-[#111300] selection:bg-[#FEFE00] selection:text-[#111300]">
+<body class="studio-shell h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-white text-[#111300]">
     <div id="root" class="h-full w-full"></div>
     <noscript>
         <div style="padding: 2rem; text-align: center; font-family: sans-serif;">

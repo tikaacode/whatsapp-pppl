@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect } from 'react';
 import { LogOut, Palette, UserCheck, Users, X } from 'lucide-react';
 import { getInitials } from '../data/mockData';
 import { Y2K_THEMES } from '../data/themes';
@@ -14,16 +14,25 @@ export const NewChatModal = memo(function NewChatModal({
   onClose,
   onSelectContact,
 }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#111300]/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#111300]/35 backdrop-blur-[2px] flex items-center justify-center p-4 y2k-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="y2k-modal-card rounded-[26px] w-full max-w-md overflow-hidden">
+      <div className="y2k-modal-card y2k-sticker-pop rounded-[26px] w-full max-w-md overflow-hidden">
         <div className="y2k-sidebar-header-bg px-5 py-3.5 border-b-[1.5px] border-[#111300] flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-[#111300]">Mulai Chat Baru</h3>
           <RetroCircleButton
@@ -37,7 +46,7 @@ export const NewChatModal = memo(function NewChatModal({
 
         <div className="p-4 space-y-2 max-h-80 overflow-y-auto no-scrollbar bg-white">
           {contacts.length === 0 ? (
-            <div className="text-center py-6 text-xs font-semibold text-[#767b70]">
+            <div className="text-center py-6 text-xs font-semibold text-[var(--y2k-ink-muted)]">
               Belum ada kontak tersedia.
             </div>
           ) : (
@@ -57,7 +66,7 @@ export const NewChatModal = memo(function NewChatModal({
                   <div className="text-xs font-bold text-[#111300] truncate">
                     {c.name}
                   </div>
-                  <div className="text-[11px] font-medium text-[#767b70] truncate">
+                  <div className="text-[11px] font-medium text-[var(--y2k-ink-muted)] truncate">
                     {c.phone || c.statusText}
                   </div>
                 </div>
@@ -89,16 +98,25 @@ export const SettingsModal = memo(function SettingsModal({
   onSwitchAccount,
   onLogout,
 }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#111300]/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#111300]/35 backdrop-blur-[2px] flex items-center justify-center p-4 y2k-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="y2k-modal-card rounded-[26px] w-full max-w-md overflow-hidden max-h-[92dvh] flex flex-col">
+      <div className="y2k-modal-card y2k-sticker-pop rounded-[26px] w-full max-w-md overflow-hidden max-h-[92dvh] flex flex-col">
         <div className="y2k-sidebar-header-bg px-5 py-3.5 border-b-[1.5px] border-[#111300] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <RetroAvatar
@@ -131,7 +149,7 @@ export const SettingsModal = memo(function SettingsModal({
           <form onSubmit={onSaveProfile} className="space-y-1.5">
             <label
               htmlFor="settings-profile-name"
-              className="block text-[11px] font-extrabold uppercase tracking-wider text-[#4c5146]"
+              className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)]"
             >
               Nama Profil
             </label>
@@ -158,7 +176,7 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Tema Warna Y2K */}
           <div className="pt-3 border-t-[1.5px] border-dashed border-[#111300]/25 space-y-2.5">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#4c5146] flex items-center gap-1.5">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] flex items-center gap-1.5">
               <Palette className="w-3.5 h-3.5 text-[#111300]" />
               <span>Tema Warna Y2K</span>
             </div>
@@ -176,7 +194,9 @@ export const SettingsModal = memo(function SettingsModal({
                     }`}
                   >
                     <span
-                      className="w-8 h-8 rounded-full border-[1.5px] border-[#111300] block"
+                      className={`w-8 h-8 rounded-full border-[1.5px] border-[#111300] block ${
+                        selected ? 'y2k-swatch-pop' : ''
+                      }`}
                       style={{ background: theme.swatch }}
                     />
                     <span className="text-[11px] font-extrabold text-[#111300] leading-tight">
@@ -190,7 +210,7 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Beralih Akun Demo */}
           <div className="pt-3 border-t-[1.5px] border-dashed border-[#111300]/25 space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#4c5146] flex items-center gap-1.5">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-[#111300]" />
               <span>Beralih Akun</span>
             </div>
@@ -217,7 +237,7 @@ export const SettingsModal = memo(function SettingsModal({
                         <div className="text-xs font-bold text-[#111300] truncate">
                           {u.nama_profil}
                         </div>
-                        <div className="text-[10px] font-semibold text-[#767b70]">
+                        <div className="text-[10px] font-semibold text-[var(--y2k-ink-muted)]">
                           {u.no_telepon}
                         </div>
                       </div>

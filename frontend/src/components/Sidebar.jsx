@@ -69,8 +69,9 @@ export const Sidebar = memo(function Sidebar({
           />
           <div className="min-w-0">
             <RetroWordmark text="WhatsNew" size="md" />
-            <div className="text-[11px] font-bold text-[#111300] truncate max-w-[175px] mt-0.5">
-              {displayUserName} · Online
+            <div className="text-[11px] font-bold text-[#111300] flex items-center gap-1.5 mt-0.5 max-w-[180px]">
+              <span className="y2k-online-dot" aria-hidden="true" />
+              <span className="truncate">{displayUserName} · Online</span>
             </div>
           </div>
         </button>
@@ -97,14 +98,14 @@ export const Sidebar = memo(function Sidebar({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari kontak atau percakapan..."
-            className="w-full bg-transparent text-xs font-semibold text-[#111300] placeholder-[#767b70] focus:outline-none"
+            className="w-full bg-transparent text-xs font-semibold text-[#111300] placeholder-[var(--y2k-ink-muted)] focus:outline-none"
           />
           {searchQuery && (
             <button
               type="button"
               aria-label="Hapus pencarian"
               onClick={() => setSearchQuery('')}
-              className="text-[#4c5146] hover:text-[#111300] cursor-pointer"
+              className="text-[var(--y2k-ink-soft)] hover:text-[#111300] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -120,11 +121,22 @@ export const Sidebar = memo(function Sidebar({
         {activeTab === 'CHAT' ? (
           <div id="chat-list-container" className="space-y-2">
             {isLoadingContacts && contacts.length === 0 ? (
-              <div className="text-center py-10 text-xs font-semibold text-[#767b70]">
-                Memuat daftar percakapan...
+              <div className="space-y-2 py-1" aria-label="Memuat daftar percakapan">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="w-full p-3 rounded-[18px] border-[1.5px] border-[#111300]/20 bg-white flex items-center gap-3"
+                  >
+                    <div className="w-10 h-10 rounded-full border-[1.5px] border-[#111300]/20 y2k-skeleton shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-2/5 rounded-full y2k-skeleton" />
+                      <div className="h-2.5 w-3/4 rounded-full y2k-skeleton" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : filteredContacts.length === 0 ? (
-              <div className="text-center py-10 text-xs font-semibold text-[#767b70]">
+              <div className="text-center py-10 text-xs font-semibold text-[var(--y2k-ink-muted)]">
                 {searchQuery ? 'Tidak ada percakapan yang cocok.' : 'Belum ada kontak tersedia.'}
               </div>
             ) : (
@@ -165,10 +177,10 @@ export const Sidebar = memo(function Sidebar({
                           {chat.name}
                         </h3>
                         <span
-                          className={`text-[11px] shrink-0 ${
+                          className={`text-[11px] shrink-0 tabular-nums ${
                             chat.unread > 0
                               ? 'font-extrabold text-[#111300]'
-                              : 'font-semibold text-[#4c5146]'
+                              : 'font-semibold text-[var(--y2k-ink-soft)]'
                           }`}
                         >
                           {chat.time}
@@ -176,14 +188,14 @@ export const Sidebar = memo(function Sidebar({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 mt-1">
-                        <p className="text-[12px] text-[#4c5146] font-medium flex items-center gap-1 min-w-0 flex-1">
+                        <p className="text-[12px] text-[var(--y2k-ink-soft)] font-medium flex items-center gap-1 min-w-0 flex-1">
                           {lastText ? (
                             <>
                               {lastIsMine && <TickIcon tick={lastTick} />}
                               <span className="truncate">{lastText}</span>
                             </>
                           ) : (
-                            <span className="italic text-[#767b70] truncate">
+                            <span className="italic text-[var(--y2k-ink-muted)] truncate">
                               Belum ada pesan
                             </span>
                           )}
@@ -191,7 +203,7 @@ export const Sidebar = memo(function Sidebar({
 
                         {chat.unread > 0 && (
                           <span
-                            className="min-w-5 h-5 px-1.5 rounded-full border-[1.5px] border-[#111300] text-[#111300] text-[10.5px] font-extrabold flex items-center justify-center shrink-0"
+                            className="min-w-5 h-5 px-1.5 rounded-full border-[1.5px] border-[#111300] text-[#111300] text-[10.5px] font-extrabold flex items-center justify-center shrink-0 y2k-badge-pop"
                             style={{ backgroundColor: 'var(--y2k-badge-bg)' }}
                           >
                             {chat.unread}
@@ -246,7 +258,7 @@ export const Sidebar = memo(function Sidebar({
 
               <div className="flex-1 min-w-0">
                 <h3 className="text-[13.5px] font-bold text-[#111300]">Status Saya</h3>
-                <p className="text-[11.5px] font-medium text-[#4c5146] mt-0.5 truncate">
+                <p className="text-[11.5px] font-medium text-[var(--y2k-ink-soft)] mt-0.5 truncate">
                   {myStatusPosted && latestMyStatus
                     ? `${latestMyStatus.time} · ${myStatuses.length} status · Dilihat ${latestMyStatus.viewersCount}`
                     : 'Ketuk untuk menambahkan status 24 jam'}
@@ -269,7 +281,7 @@ export const Sidebar = memo(function Sidebar({
 
             {recentStories.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#4c5146] px-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] px-1">
                   Pembaruan Terbaru
                 </p>
                 {recentStories.map((story) => (
@@ -286,7 +298,7 @@ export const Sidebar = memo(function Sidebar({
                       <h4 className="text-[13.5px] font-bold text-[#111300] truncate">
                         {story.name}
                       </h4>
-                      <p className="text-[11.5px] font-medium text-[#4c5146] mt-0.5">
+                      <p className="text-[11.5px] font-medium text-[var(--y2k-ink-soft)] mt-0.5">
                         {story.time}
                       </p>
                     </div>
@@ -297,7 +309,7 @@ export const Sidebar = memo(function Sidebar({
 
             {viewedStories.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#767b70] px-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-muted)] px-1">
                   Sudah Dilihat
                 </p>
                 {viewedStories.map((story) => (
@@ -314,7 +326,7 @@ export const Sidebar = memo(function Sidebar({
                       <h4 className="text-[13.5px] font-bold text-[#111300] truncate">
                         {story.name}
                       </h4>
-                      <p className="text-[11.5px] font-medium text-[#767b70] mt-0.5">
+                      <p className="text-[11.5px] font-medium text-[var(--y2k-ink-muted)] mt-0.5">
                         {story.time}
                       </p>
                     </div>
@@ -324,7 +336,7 @@ export const Sidebar = memo(function Sidebar({
             )}
 
             {stories.length === 0 && (
-              <div className="text-center py-8 text-xs font-semibold text-[#767b70]">
+              <div className="text-center py-8 text-xs font-semibold text-[var(--y2k-ink-muted)]">
                 Belum ada pembaruan status aktif dalam 24 jam terakhir.
               </div>
             )}
@@ -333,7 +345,7 @@ export const Sidebar = memo(function Sidebar({
       </div>
 
       {/* Bottom Floating Y2K Glossy Dock */}
-      <div className="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2.5 pointer-events-none">
+      <div className="absolute y2k-safe-bottom-dock left-3 right-3 z-20 flex items-center justify-between gap-2.5 pointer-events-none">
         <div className="pointer-events-auto flex-1 min-w-0 p-1.5 rounded-full bg-white border-[1.5px] border-[#111300] shadow-[0_3px_0_#111300] flex items-center gap-1.5">
           <button
             type="button"
@@ -341,14 +353,18 @@ export const Sidebar = memo(function Sidebar({
             className={`flex-1 min-w-0 py-2 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               activeTab === 'CHAT'
                 ? 'y2k-dock-tab-active'
-                : 'text-[#4c5146] hover:text-[#111300] border-[1.5px] border-transparent'
+                : 'text-[var(--y2k-ink-soft)] hover:text-[#111300] border-[1.5px] border-transparent'
             }`}
           >
-            <MessageCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
+            <MessageCircle
+              key={`chat-tab-${activeTab === 'CHAT'}`}
+              className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'CHAT' ? 'y2k-wiggle-chat' : ''}`}
+              strokeWidth={2.4}
+            />
             <span>Chat</span>
             {totalUnread > 0 && (
               <span
-                className="min-w-[18px] h-[18px] px-1 text-[10px] font-extrabold rounded-full border-[1.5px] border-[#111300] text-[#111300] flex items-center justify-center leading-none"
+                className="min-w-[18px] h-[18px] px-1 text-[10px] font-extrabold rounded-full border-[1.5px] border-[#111300] text-[#111300] flex items-center justify-center leading-none y2k-badge-pop"
                 style={{ backgroundColor: 'var(--y2k-badge-bg)' }}
               >
                 {totalUnread}
@@ -362,14 +378,18 @@ export const Sidebar = memo(function Sidebar({
             className={`flex-1 min-w-0 py-2 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               activeTab === 'STATUS'
                 ? 'y2k-dock-tab-active'
-                : 'text-[#4c5146] hover:text-[#111300] border-[1.5px] border-transparent'
+                : 'text-[var(--y2k-ink-soft)] hover:text-[#111300] border-[1.5px] border-transparent'
             }`}
           >
-            <Aperture className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
+            <Aperture
+              key={`status-tab-${activeTab === 'STATUS'}`}
+              className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'STATUS' ? 'y2k-spin-status' : ''}`}
+              strokeWidth={2.4}
+            />
             <span>Status</span>
             {hasUnseenStatus && (
               <span
-                className="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#111300] shrink-0"
+                className="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#111300] shrink-0 y2k-badge-pop"
                 style={{ backgroundColor: 'var(--y2k-gloss-4)' }}
               />
             )}
@@ -378,20 +398,21 @@ export const Sidebar = memo(function Sidebar({
 
         {activeTab === 'CHAT' ? (
           <RetroOrbButton
+            key="fab-chat"
             onClick={onOpenNewChat}
             aria-label="Mulai Obrolan Baru"
             title="Mulai Obrolan Baru"
-            className="pointer-events-auto w-12 h-12"
+            className="pointer-events-auto w-12 h-12 y2k-fab-pop"
           >
             <Plus className="w-5 h-5" strokeWidth={2.6} />
           </RetroOrbButton>
         ) : (
-          <div className="flex items-center gap-2 pointer-events-auto shrink-0">
+          <div key="fab-status" className="flex items-center gap-2 pointer-events-auto shrink-0">
             <RetroCircleButton
               onClick={() => onOpenStatusComposer('teks')}
               aria-label="Buat status teks"
               title="Buat status teks"
-              className="w-11 h-11 shadow-[0_2.5px_0_#111300]"
+              className="w-11 h-11 shadow-[0_2.5px_0_#111300] y2k-fab-pop"
             >
               <Pencil className="w-4 h-4" strokeWidth={2.3} />
             </RetroCircleButton>
@@ -400,7 +421,7 @@ export const Sidebar = memo(function Sidebar({
               onClick={() => onOpenStatusComposer('gambar')}
               aria-label="Buat status media"
               title="Buat status gambar"
-              className="w-12 h-12"
+              className="w-12 h-12 y2k-fab-pop y2k-delay-1"
             >
               <Camera className="w-5 h-5" strokeWidth={2.3} />
             </RetroOrbButton>

@@ -12,6 +12,7 @@
   --y2k-ink-muted: #767b70;
   --y2k-paper: #ffffff;
   --y2k-paper-tint: #fbfff4;
+  --y2k-canvas-dot: rgba(17, 19, 0, 0.065);
 
   /* Outer Desktop Stage & Sidebar Header (Periwinkle Sky from new-ui-2.jpg) */
   --y2k-stage-top: #5b78f8;
@@ -25,7 +26,7 @@
   --y2k-chat-hdr-top: #ffff2d;
   --y2k-chat-hdr-mid: #fffe5e;
   --y2k-chat-hdr-fade: #ffffc8;
-  --y2k-chat-hdr-sub: #2d4c05;
+  --y2k-chat-hdr-sub: #2c5100;
   --y2k-composer-bg: #fefe00;
 
   /* Glossy Accent (Incoming Bubbles, Active Row, Primary CTA Pills, Scroll Orb) */
@@ -36,8 +37,9 @@
   --y2k-gloss-deep: #7bd224;
 
   --y2k-badge-bg: #fefe00;
-  --y2k-tick: #69c616;
-  --y2k-ring-focus: rgba(156, 231, 78, 0.5);
+  --y2k-tick: #52a60a;
+  --y2k-online-dot: #7ce619;
+  --y2k-ring-focus: rgba(156, 231, 78, 0.55);
   --y2k-row-hover: #f7ffec;
 }
 
@@ -46,7 +48,8 @@
   --y2k-ink-soft: #434c63;
   --y2k-ink-muted: #6c758c;
   --y2k-paper: #ffffff;
-  --y2k-paper-tint: #f4f8ff;
+  --y2k-paper-tint: #f5f8ff;
+  --y2k-canvas-dot: rgba(45, 74, 158, 0.08);
 
   --y2k-stage-top: #4f70f5;
   --y2k-stage-mid: #82a7fb;
@@ -68,17 +71,19 @@
   --y2k-gloss-deep: #5e8ef7;
 
   --y2k-badge-bg: #fefe00;
-  --y2k-tick: #3b64e6;
-  --y2k-ring-focus: rgba(105, 154, 247, 0.45);
+  --y2k-tick: #3352d2;
+  --y2k-online-dot: #68e05a;
+  --y2k-ring-focus: rgba(105, 154, 247, 0.5);
   --y2k-row-hover: #f2f7ff;
 }
 
 [data-y2k-theme="candy-pink"] {
   --y2k-ink: #111300;
-  --y2k-ink-soft: #5c4553;
-  --y2k-ink-muted: #876c7d;
+  --y2k-ink-soft: #66505d;
+  --y2k-ink-muted: #8c7080;
   --y2k-paper: #ffffff;
-  --y2k-paper-tint: #fff6fb;
+  --y2k-paper-tint: #fff7fb;
+  --y2k-canvas-dot: rgba(155, 60, 118, 0.08);
 
   --y2k-stage-top: #748bff;
   --y2k-stage-mid: #adb9ff;
@@ -90,7 +95,7 @@
   --y2k-chat-hdr-top: #ff8fce;
   --y2k-chat-hdr-mid: #ffb6df;
   --y2k-chat-hdr-fade: #ffe6f4;
-  --y2k-chat-hdr-sub: #6b1244;
+  --y2k-chat-hdr-sub: #630847;
   --y2k-composer-bg: #ffa1d6;
 
   --y2k-gloss-1: #ffffff;
@@ -100,8 +105,9 @@
   --y2k-gloss-deep: #f06cb6;
 
   --y2k-badge-bg: #fefe00;
-  --y2k-tick: #d9368b;
-  --y2k-ring-focus: rgba(255, 148, 208, 0.5);
+  --y2k-tick: #c9267d;
+  --y2k-online-dot: #7ce619;
+  --y2k-ring-focus: rgba(255, 148, 208, 0.55);
   --y2k-row-hover: #fff4fa;
 }
 
@@ -111,11 +117,24 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  ::selection {
+    background-color: var(--y2k-gloss-3);
+    color: var(--y2k-ink);
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
     color: var(--y2k-ink);
     background-color: #ffffff;
     -webkit-font-smoothing: antialiased;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2.5px solid var(--y2k-ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--y2k-ring-focus);
   }
 }
 
@@ -137,6 +156,7 @@
       var(--y2k-stage-low) 72%,
       #ffffff 100%
     );
+  transition: background-color 0.25s ease;
 }
 
 .y2k-chat-header-bg {
@@ -147,6 +167,7 @@
     var(--y2k-chat-hdr-fade) 80%,
     #ffffff 100%
   );
+  transition: background-color 0.25s ease;
 }
 
 .y2k-sidebar-header-bg {
@@ -156,9 +177,10 @@
     var(--y2k-sidebar-hdr-mid) 58%,
     var(--y2k-sidebar-hdr-low) 100%
   );
+  transition: background-color 0.25s ease;
 }
 
-/* Condensed Outlined Serif Wordmark (new-ui-2.jpg) — clean paint-order + solid drop-shadow */
+/* Condensed Outlined Serif Wordmark (NewJeans/Phoning Y2K aesthetic) */
 .y2k-wordmark-hero {
   font-family: 'Bodoni Moda', Georgia, serif;
   font-size: clamp(2.85rem, 6vw, 4rem);
@@ -203,6 +225,45 @@
   display: inline-block;
 }
 
+/* Subtle Y2K Notebook Dot-Grid Canvas for Chat Room */
+.y2k-chat-canvas {
+  background-color: var(--y2k-paper-tint);
+  background-image: radial-gradient(var(--y2k-canvas-dot) 1.15px, transparent 1.15px);
+  background-size: 16px 16px;
+}
+
+/* Lightweight Y2K Skeleton Shimmer */
+.y2k-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--y2k-paper-tint) 0%,
+    var(--y2k-gloss-2) 50%,
+    var(--y2k-paper-tint) 100%
+  );
+  background-size: 200% 100%;
+  animation: y2k-shimmer 1.35s ease-in-out infinite;
+}
+
+/* Online Presence Dot */
+.y2k-online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--y2k-online-dot);
+  border: 1.5px solid var(--y2k-ink);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Safe-Area Helpers for Modern Mobile Gesture Bars */
+.y2k-safe-bottom-composer {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.y2k-safe-bottom-dock {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
 /* Surfaces & Panels */
 .y2k-panel {
   background: #ffffff;
@@ -229,18 +290,20 @@
   color: var(--y2k-ink);
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 0.12s ease, background-color 0.12s ease;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease;
 }
 .y2k-circle-btn:hover {
   background-color: var(--y2k-row-hover);
-  transform: translateY(-1px);
+  transform: translateY(-1.5px) scale(1.04);
 }
 .y2k-circle-btn:active {
-  transform: scale(0.95);
+  transform: scaleX(1.06) scaleY(0.92);
 }
 
 /* Glossy 3D Y2K Pill Buttons */
 .y2k-pill-accent {
+  position: relative;
+  overflow: hidden;
   font-weight: 800;
   font-size: 13px;
   letter-spacing: 0.02em;
@@ -263,16 +326,39 @@
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
+}
+.y2k-pill-accent::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -70%;
+  width: 48%;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 85%
+  );
+  transform: skewX(-22deg) translateX(0);
+  pointer-events: none;
+  opacity: 0;
+}
+.y2k-pill-accent:hover:not(:disabled)::after {
+  opacity: 1;
+  animation: y2k-candy-glint 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.y2k-pill-accent.y2k-glint-auto:not(:disabled)::after {
+  opacity: 1;
+  animation: y2k-candy-glint-idle 4.8s ease-in-out infinite;
 }
 .y2k-pill-accent:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translateY(-1.5px);
   box-shadow:
     0 4px 0 var(--y2k-ink),
     inset 0 2px 4px rgba(255, 255, 255, 0.95);
 }
 .y2k-pill-accent:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(2px) scaleX(1.02) scaleY(0.96);
   box-shadow: 0 1px 0 var(--y2k-ink);
 }
 .y2k-pill-accent:disabled {
@@ -345,6 +431,8 @@
 
 /* Glossy Action Orb */
 .y2k-orb-accent {
+  position: relative;
+  overflow: hidden;
   border-radius: 999px;
   border: 1.5px solid var(--y2k-ink);
   background: linear-gradient(
@@ -363,13 +451,32 @@
   color: var(--y2k-ink);
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
+}
+.y2k-orb-accent::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -80%;
+  width: 60%;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 85%
+  );
+  transform: skewX(-22deg);
+  pointer-events: none;
+  opacity: 0;
+}
+.y2k-orb-accent:hover::after {
+  opacity: 1;
+  animation: y2k-candy-glint 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .y2k-orb-accent:hover {
-  transform: translateY(-1px);
+  transform: translateY(-1.5px) scale(1.05);
 }
 .y2k-orb-accent:active {
-  transform: translateY(1.5px);
+  transform: translateY(1.5px) scaleX(1.06) scaleY(0.92);
   box-shadow: 0 1px 0 var(--y2k-ink);
 }
 
@@ -391,6 +498,7 @@
   border: 1.5px solid var(--y2k-ink);
   border-radius: 21px 0 21px 21px;
   background: #ffffff;
+  box-shadow: 0 2px 0 rgba(17, 19, 0, 0.12);
   color: var(--y2k-ink);
 }
 
@@ -448,6 +556,7 @@
   border-radius: 999px;
   background: linear-gradient(180deg, #ffff2d 0%, var(--y2k-gloss-4) 100%);
   border: 1.5px solid var(--y2k-ink);
+  animation: y2k-ring-pulse 2.8s ease-in-out infinite;
 }
 .y2k-status-ring-seen {
   padding: 2.5px;
@@ -455,6 +564,399 @@
   background: #d8dce3;
   border: 1.5px solid var(--y2k-ink);
 }
+
+/* ==========================================================================
+   WhatsNew Cute Y2K Motion Kit (GPU-only transform/opacity, ultra-light)
+   ========================================================================== */
+
+.y2k-wordmark-float {
+  animation: y2k-float 3.8s ease-in-out infinite;
+}
+
+.y2k-twinkle {
+  animation: y2k-twinkle 2.6s ease-in-out infinite;
+}
+
+.y2k-twinkle-alt {
+  animation: y2k-twinkle 3.2s ease-in-out 1.1s infinite;
+}
+
+.y2k-orbit-dot {
+  animation: y2k-orbit-glide 7.5s linear infinite;
+}
+
+.y2k-bubble-in-anim {
+  transform-origin: top left;
+  animation: y2k-bubble-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-bubble-out-anim {
+  transform-origin: top right;
+  animation: y2k-bubble-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-plane-swoosh {
+  animation: y2k-plane-swoosh 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.y2k-tick-pop {
+  animation: y2k-tick-pop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-wiggle-chat {
+  animation: y2k-wiggle-chat 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-spin-status {
+  animation: y2k-spin-status 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-fab-pop {
+  animation: y2k-fab-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-delay-1 {
+  animation-delay: 55ms;
+}
+
+.y2k-swatch-pop {
+  animation: y2k-swatch-pop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-badge-pop {
+  animation: y2k-badge-pop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-sparkle-icon {
+  animation: y2k-twinkle 2.8s ease-in-out infinite;
+}
+
+.y2k-bob-down {
+  animation: y2k-bob-down 1.8s ease-in-out infinite;
+}
+
+.y2k-modal-backdrop {
+  animation: y2k-fade-in 0.18s ease-out both;
+}
+
+.y2k-sticker-pop {
+  animation: y2k-sticker-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-dropdown-pop {
+  transform-origin: top right;
+  animation: y2k-dropdown-pop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.y2k-charm-drift {
+  animation: y2k-charm-drift 5.6s ease-in-out infinite alternate;
+}
+
+.y2k-charm-drift-slow {
+  animation: y2k-charm-drift 7.2s ease-in-out 1.4s infinite alternate;
+}
+
+@media (max-width: 767px) {
+  .y2k-mobile-slide-in {
+    animation: y2k-mobile-slide-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+}
+
+@keyframes y2k-candy-glint {
+  0% {
+    transform: skewX(-22deg) translateX(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: skewX(-22deg) translateX(420%);
+    opacity: 0;
+  }
+}
+
+@keyframes y2k-candy-glint-idle {
+  0%,
+  72% {
+    transform: skewX(-22deg) translateX(0);
+    opacity: 0;
+  }
+  78% {
+    opacity: 0.9;
+  }
+  92% {
+    transform: skewX(-22deg) translateX(420%);
+    opacity: 0;
+  }
+  100% {
+    transform: skewX(-22deg) translateX(420%);
+    opacity: 0;
+  }
+}
+
+@keyframes y2k-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes y2k-twinkle {
+  0%,
+  100% {
+    transform: scale(0.86) rotate(-6deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.14) rotate(8deg);
+    opacity: 1;
+  }
+}
+
+@keyframes y2k-orbit-glide {
+  0% {
+    transform: translate(-112px, 4px) scale(0.95);
+    opacity: 0.95;
+  }
+  25% {
+    transform: translate(0px, -21px) scale(0.78);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate(112px, -4px) scale(0.95);
+    opacity: 0.95;
+  }
+  75% {
+    transform: translate(0px, 21px) scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-112px, 4px) scale(0.95);
+    opacity: 0.95;
+  }
+}
+
+@keyframes y2k-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes y2k-plane-swoosh {
+  0% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(10px, -10px) scale(0.72) rotate(-14deg);
+    opacity: 0;
+  }
+  55% {
+    transform: translate(-8px, 8px) scale(0.72) rotate(8deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes y2k-tick-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes y2k-wiggle-chat {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(-13deg) scale(1.12);
+  }
+  55% {
+    transform: rotate(10deg) scale(1.06);
+  }
+  80% {
+    transform: rotate(-4deg) scale(1.02);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes y2k-spin-status {
+  0% {
+    transform: rotate(-50deg) scale(0.85);
+  }
+  70% {
+    transform: rotate(10deg) scale(1.1);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes y2k-fab-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes y2k-swatch-pop {
+  0% {
+    transform: scale(0.85);
+  }
+  65% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes y2k-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes y2k-ring-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes y2k-bob-down {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes y2k-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes y2k-sticker-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes y2k-dropdown-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes y2k-charm-drift {
+  0% {
+    transform: translateY(0px) rotate(-6deg);
+  }
+  100% {
+    transform: translateY(-9px) rotate(6deg);
+  }
+}
+
+@keyframes y2k-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes y2k-mobile-slide-in {
+  0% {
+    opacity: 0.4;
+    transform: translateX(18px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .y2k-wordmark-float,
+  .y2k-twinkle,
+  .y2k-twinkle-alt,
+  .y2k-orbit-dot,
+  .y2k-status-ring,
+  .y2k-sparkle-icon,
+  .y2k-bob-down,
+  .y2k-charm-drift,
+  .y2k-charm-drift-slow,
+  .y2k-skeleton,
+  .y2k-pill-accent::after,
+  .y2k-orb-accent::after {
+    animation: none !important;
+  }
+
+  .y2k-bubble-in-anim,
+  .y2k-bubble-out-anim,
+  .y2k-plane-swoosh,
+  .y2k-tick-pop,
+  .y2k-wiggle-chat,
+  .y2k-spin-status,
+  .y2k-fab-pop,
+  .y2k-swatch-pop,
+  .y2k-badge-pop,
+  .y2k-sticker-pop,
+  .y2k-dropdown-pop,
+  .y2k-mobile-slide-in {
+    animation-duration: 0.01ms !important;
+  }
 }
 
 /* Scrollbars */
