@@ -319,22 +319,24 @@ export const AuthFlow = memo(function AuthFlow({
                 <button
                   type="button"
                   onClick={() => profileFileRef.current?.click()}
-                  className="relative w-24 h-24 rounded-full border-[1.5px] border-[#111300] y2k-bubble-in flex items-center justify-center overflow-hidden cursor-pointer"
+                  className="relative w-24 h-24 rounded-full cursor-pointer group"
                 >
-                  {hasProfilePhoto && profilePhotoPreview ? (
-                    <img
-                      src={profilePhotoPreview}
-                      alt="Pratinjau foto profil"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Camera className="w-8 h-8 text-[#111300]" />
-                  )}
+                  <div className="w-full h-full rounded-full border-[1.5px] border-[#111300] y2k-bubble-in flex items-center justify-center overflow-hidden">
+                    {hasProfilePhoto && profilePhotoPreview ? (
+                      <img
+                        src={profilePhotoPreview}
+                        alt="Pratinjau foto profil"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Camera className="w-8 h-8 text-[#111300] transition-transform duration-150 group-hover:scale-110" />
+                    )}
+                  </div>
                   <span
-                    className="absolute bottom-0 right-0 w-7 h-7 rounded-full border-[1.5px] border-[#111300] flex items-center justify-center"
+                    className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full border-[1.5px] border-[#111300] shadow-[0_1.5px_0_#111300] flex items-center justify-center transition-transform duration-150 group-hover:scale-110"
                     style={{ backgroundColor: 'var(--y2k-badge-bg)' }}
                   >
-                    {hasProfilePhoto ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                    {hasProfilePhoto ? <Check className="w-3.5 h-3.5" strokeWidth={2.6} /> : <Plus className="w-3.5 h-3.5" strokeWidth={2.8} />}
                   </span>
                 </button>
                 <button
