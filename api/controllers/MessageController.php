@@ -418,15 +418,21 @@ class MessageController
                 ? 'Pesan terenkripsi end-to-end baru'
                 : mb_substr($text, 0, 120);
 
-            NotificationService::sendPushToUser($pdo, $recipientId, [
+            $pushPayload = [
                 'title'          => $senderTitle,
                 'body'           => $pushBody,
                 'senderId'       => $userId,
+                'recipientId'    => $recipientId,
                 'conversationId' => $conversationId,
                 'messageId'      => $newId,
                 'tag'            => 'whatsnew-conv-' . $conversationId,
                 'url'            => './?chat=' . $userId,
-            ]);
+            ];
+            if ($isClientE2ee && strlen($text) <= 2400) {
+                $pushPayload['ciphertext'] = $text;
+            }
+
+            NotificationService::sendPushToUser($pdo, $recipientId, $pushPayload);
         }
 
         SessionService::jsonResponse([

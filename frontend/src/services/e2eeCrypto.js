@@ -14,6 +14,8 @@ import {
 } from './api';
 
 const E2EE_PREFIX = 'E2EE1.';
+const IDB_NAME = 'whatsnew_e2ee_db';
+const IDB_STORE = 'keys';
 const peerKeyCache = new Map();
 const myKeyCache = new Map();
 const inFlightKeyPromises = new Map();
@@ -113,6 +115,39 @@ async function hydrateIdentityFromPayload(payload) {
   }
 }
 
+function mirrorVaultToIndexedDb(userId, identity) {
+  if (typeof window === 'undefined' || !window.indexedDB || !identity?.privateJwk || !identity?.publicKeyB64) {
+    return;
+  }
+  try {
+    const req = window.indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => {
+      try {
+        const db = req.result;
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put({
+          id: `u${userId}`,
+          userId: Number(userId),
+          publicKeyB64: identity.publicKeyB64,
+          privateJwk: identity.privateJwk,
+        });
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => db.close();
+      } catch {
+        // Ignore IDB transaction error
+      }
+    };
+  } catch {
+    // Ignore IDB open error
+  }
+}
+
 function saveLocalVault(userId, identity) {
   try {
     window.localStorage.setItem(
@@ -127,6 +162,7 @@ function saveLocalVault(userId, identity) {
   } catch {
     // Ignore storage error
   }
+  mirrorVaultToIndexedDb(userId, identity);
 }
 
 /**
@@ -231,6 +267,7 @@ export async function ensureUserE2eeKeys(userId) {
       privateKey: identity.privateKey,
     };
     myKeyCache.set(userId, record);
+    mirrorVaultToIndexedDb(userId, identity);
 
     // 5. Sinkronkan kunci publik ke tbl_kunci_publik di server (idempoten, non-blocking)
     try {
