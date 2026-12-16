@@ -1,0 +1,24 @@
+{
+  "name": "WhatsApp",
+  "short_name": "WhatsApp",
+  "description": "Aplikasi chat real-time terenkripsi E2EE & berbagi status 24 jam (PPPL).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FEFE00",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect x='9' y='9' width='174' height='174' rx='54' fill='%23FEFE00' stroke='%23111300' stroke-width='12'/%3E%3Cpath d='M48 60h96a24 24 0 0 1 24 24v36a24 24 0 0 1-24 24H78l-30 18V60z' fill='%239CE74E' stroke='%23111300' stroke-width='10' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='24' y='24' width='464' height='464' rx='144' fill='%23FEFE00' stroke='%23111300' stroke-width='32'/%3E%3Cpath d='M128 160h256a64 64 0 0 1 64 64v96a64 64 0 0 1-64 64H208l-80 48V160z' fill='%239CE74E' stroke='%23111300' stroke-width='26' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

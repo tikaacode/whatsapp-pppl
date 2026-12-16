@@ -1,6 +1,6 @@
 <?php
 /**
- * WhatsNew (PPPL) - Template Konfigurasi Database (PDO)
+ * WhatsApp (PPPL) - Template Konfigurasi Database (PDO)
  *
  * Modul 2: Backend - Konfigurasi & Sample Data
  * Penulis: Raihandy Wijaya (NIM: 10241064)

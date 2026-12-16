@@ -1,0 +1,66 @@
+name: Deploy WhatsApp PPPL to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hostinger-production
+  cancel-in-progress: false
+
+jobs:
+  lint-and-deploy:
+    name: Lint PHP & Sync Production Files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Lint all PHP files
+        run: |
+          find api config index.php -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Prepare clean production staging directory
+        run: |
+          mkdir -p _stage/config
+          cp index.php .htaccess manifest.json sw.js _stage/
+          cp -r api assets _stage/
+          cp config/database.example.php _stage/config/
+
+      - name: Configure SSH deploy key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/hostinger_deploy
+          chmod 600 ~/.ssh/hostinger_deploy
+
+      - name: Deploy to Hostinger via rsync over SSH
+        env:
+          HOST: ${{ secrets.HOSTINGER_HOST }}
+          PORT: ${{ secrets.HOSTINGER_PORT }}
+          USER: ${{ secrets.HOSTINGER_USER }}
+          REMOTE_PATH: ${{ secrets.HOSTINGER_REMOTE_PATH }}
+        run: |
+          SSH_PORT="${PORT:-65002}"
+          TARGET_PATH="${REMOTE_PATH:-/home/u227429118/domains/whatsnew.dpdns.org/public_html}"
+
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/hostinger_deploy -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
+            --exclude 'uploads/' \
+            --exclude 'uploads/**' \
+            --exclude 'config/database.local.php' \
+            --exclude 'config/vapid.local.php' \
+            --exclude 'config/.htaccess' \
+            --exclude 'robots.txt' \
+            _stage/ "${USER}@${HOST}:${TARGET_PATH}/"

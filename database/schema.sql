@@ -133,3 +133,20 @@ CREATE TABLE IF NOT EXISTS tbl_kunci_publik (
         FOREIGN KEY (id_pengguna) REFERENCES tbl_pengguna (id_pengguna)
         ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE IF NOT EXISTS tbl_push_subscription (
+    id_subscription BIGINT       NOT NULL AUTO_INCREMENT,
+    id_pengguna     BIGINT       NOT NULL,
+    endpoint        VARCHAR(512) NOT NULL,
+    p256dh          VARCHAR(255) NOT NULL,
+    auth_key        VARCHAR(255) NOT NULL,
+    user_agent      VARCHAR(255) NULL,
+    created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_subscription),
+    UNIQUE KEY uq_push_endpoint (endpoint(255)),
+    KEY idx_push_pengguna (id_pengguna),
+    CONSTRAINT fk_push_pengguna
+        FOREIGN KEY (id_pengguna) REFERENCES tbl_pengguna (id_pengguna)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

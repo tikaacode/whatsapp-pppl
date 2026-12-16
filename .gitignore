@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 config/database.local.php
+config/vapid.local.php
 
 # Logs & Temporary files
 *.log
@@ -21,4 +22,10 @@ desktop.ini
 # Frontend build dependencies (compiled bundle in assets/app/ is committed for zero-setup PHP hosting)
 frontend/node_modules/
 frontend/.vite/
+
+# Local runtime & scratch artifacts (MCP WhatsApp & UI scratch)
+.wwebjs_cache/
+logs/
+.chrome-pids.json
+chat-scratch/
 

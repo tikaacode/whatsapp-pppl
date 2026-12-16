@@ -1,6 +1,5 @@
-import React, { memo, useEffect } from 'react';
-import { LogOut, Palette, UserCheck, Users, X } from 'lucide-react';
-import { getInitials } from '../data/mockData';
+import React, { memo, useEffect, useRef } from 'react';
+import { Bell, BellOff, Camera, LogOut, Palette, Send, Trash2, X } from 'lucide-react';
 import { Y2K_THEMES } from '../data/themes';
 import {
   RetroAvatar,
@@ -60,6 +59,8 @@ export const NewChatModal = memo(function NewChatModal({
                 <RetroAvatar
                   initials={c.initials}
                   seed={c.contactId || c.name}
+                  photoUrl={c.photoUrl}
+                  alt={c.name}
                   size="sm"
                 />
                 <div className="min-w-0">
@@ -86,18 +87,25 @@ export const SettingsModal = memo(function SettingsModal({
   displayUserName,
   hasProfilePhoto,
   profilePhotoPreview,
+  onProfilePhotoPick,
+  onRemoveProfilePhoto,
   phoneDisplay,
   settingsProfileName,
   setSettingsProfileName,
+  settingsProfileAbout = '',
+  setSettingsProfileAbout,
   isSavingProfile,
   onSaveProfile,
   activeThemeId,
   onSelectTheme,
-  registeredAccounts,
-  authUser,
-  onSwitchAccount,
+  pushStatus = { supported: false, permission: 'unsupported', subscribed: false },
+  isTogglingPush = false,
+  onTogglePush,
+  onTestPush,
   onLogout,
 }) {
+  const settingsFileRef = useRef(null);
+
   useEffect(() => {
     if (!open) return undefined;
     const handleKey = (e) => {
@@ -123,6 +131,7 @@ export const SettingsModal = memo(function SettingsModal({
               initials={initials}
               seed={displayUserName}
               photoUrl={hasProfilePhoto ? profilePhotoPreview : ''}
+              alt={displayUserName}
               size="md"
             />
             <div className="min-w-0">
@@ -130,7 +139,7 @@ export const SettingsModal = memo(function SettingsModal({
                 Profil &amp; Pengaturan
               </h3>
               <p className="text-[11px] font-semibold text-[#111300]/80 truncate">
-                {phoneDisplay || 'WhatsNew Account'}
+                {phoneDisplay || 'WhatsApp Account'}
               </p>
             </div>
           </div>
@@ -145,15 +154,67 @@ export const SettingsModal = memo(function SettingsModal({
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto no-scrollbar bg-white">
-          {/* Edit Nama Profil */}
-          <form onSubmit={onSaveProfile} className="space-y-1.5">
-            <label
-              htmlFor="settings-profile-name"
-              className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)]"
-            >
-              Nama Profil
-            </label>
-            <div className="flex items-center gap-2">
+          {/* Edit Foto & Nama Profil */}
+          <form onSubmit={onSaveProfile} className="space-y-3">
+            <div className="flex items-center gap-3">
+              <input
+                ref={settingsFileRef}
+                type="file"
+                accept="image/*"
+                onChange={onProfilePhotoPick}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => settingsFileRef.current?.click()}
+                className="relative shrink-0 cursor-pointer group"
+                title="Ubah foto profil"
+              >
+                <RetroAvatar
+                  initials={initials}
+                  seed={displayUserName}
+                  photoUrl={hasProfilePhoto ? profilePhotoPreview : ''}
+                  alt={displayUserName}
+                  size="lg"
+                />
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full border-[1.5px] border-[#111300] flex items-center justify-center transition-transform group-hover:scale-110"
+                  style={{ backgroundColor: 'var(--y2k-badge-bg)' }}
+                >
+                  <Camera className="w-3 h-3 text-[#111300]" strokeWidth={2.5} />
+                </span>
+              </button>
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="text-xs font-extrabold text-[#111300]">Foto Profil</div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => settingsFileRef.current?.click()}
+                    className="text-[11px] font-extrabold text-[#111300] underline underline-offset-2 cursor-pointer"
+                  >
+                    {hasProfilePhoto ? 'Ganti foto' : '+ Unggah foto'}
+                  </button>
+                  {hasProfilePhoto && (
+                    <button
+                      type="button"
+                      onClick={onRemoveProfilePhoto}
+                      className="text-[11px] font-bold text-rose-700 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Hapus</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-profile-name"
+                className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)]"
+              >
+                Nama Profil
+              </label>
               <input
                 id="settings-profile-name"
                 name="settings_profile_name"
@@ -162,17 +223,87 @@ export const SettingsModal = memo(function SettingsModal({
                 value={settingsProfileName}
                 onChange={(e) => setSettingsProfileName(e.target.value)}
                 placeholder="Nama tampilan Anda"
-                className="flex-1 y2k-input px-3.5 py-2 rounded-2xl text-xs font-semibold"
+                className="w-full y2k-input px-3.5 py-2 rounded-2xl text-xs font-semibold"
               />
-              <RetroPillButton
-                type="submit"
-                disabled={isSavingProfile}
-                className="px-4 py-2 text-xs"
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-profile-about"
+                className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)]"
               >
-                {isSavingProfile ? '...' : 'Simpan'}
-              </RetroPillButton>
+                Info / Bio
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="settings-profile-about"
+                  name="settings_profile_about"
+                  type="text"
+                  maxLength={255}
+                  value={settingsProfileAbout}
+                  onChange={(e) => setSettingsProfileAbout && setSettingsProfileAbout(e.target.value)}
+                  placeholder="Hey there! I am using WhatsApp."
+                  className="flex-1 y2k-input px-3.5 py-2 rounded-2xl text-xs font-semibold"
+                />
+                <RetroPillButton
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-4 py-2 text-xs"
+                >
+                  {isSavingProfile ? '...' : 'Simpan'}
+                </RetroPillButton>
+              </div>
             </div>
           </form>
+
+          {/* Notifikasi Push Latar Belakang (PWA Service Worker + VAPID) */}
+          <div className="pt-3 border-t-[1.5px] border-dashed border-[#111300]/25 space-y-2">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] flex items-center gap-1.5">
+              {pushStatus.subscribed ? (
+                <Bell className="w-3.5 h-3.5 text-[#111300]" />
+              ) : (
+                <BellOff className="w-3.5 h-3.5 text-[#111300]" />
+              )}
+              <span>Notifikasi Push (Latar Belakang)</span>
+            </div>
+            <p className="text-[11px] font-medium text-[var(--y2k-ink-muted)] leading-snug">
+              {pushStatus.supported
+                ? pushStatus.subscribed
+                  ? 'Aktif — pesan masuk tetap mengirim notifikasi meski seluruh tab browser ditutup.'
+                  : 'Aktifkan agar pesan masuk tetap muncul sebagai notifikasi meski tab browser ditutup.'
+                : 'Memerlukan browser modern dengan HTTPS atau localhost.'}
+            </p>
+            {pushStatus.supported && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <RetroPillButton
+                  variant={pushStatus.subscribed ? 'silver' : 'accent'}
+                  disabled={isTogglingPush}
+                  onClick={onTogglePush}
+                  className="px-3.5 py-1.5 text-xs"
+                >
+                  {pushStatus.subscribed ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+                  <span>
+                    {isTogglingPush
+                      ? 'Memproses...'
+                      : pushStatus.subscribed
+                      ? 'Nonaktifkan Push'
+                      : 'Aktifkan Notifikasi Push'}
+                  </span>
+                </RetroPillButton>
+                {pushStatus.subscribed && onTestPush && (
+                  <RetroPillButton
+                    variant="silver"
+                    disabled={isTogglingPush}
+                    onClick={onTestPush}
+                    className="px-3 py-1.5 text-xs"
+                  >
+                    <Send className="w-3 h-3" />
+                    <span>Tes Notifikasi</span>
+                  </RetroPillButton>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Tema Warna Y2K */}
           <div className="pt-3 border-t-[1.5px] border-dashed border-[#111300]/25 space-y-2.5">
@@ -208,53 +339,6 @@ export const SettingsModal = memo(function SettingsModal({
             </div>
           </div>
 
-          {/* Beralih Akun Demo */}
-          <div className="pt-3 border-t-[1.5px] border-dashed border-[#111300]/25 space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-[#111300]" />
-              <span>Beralih Akun</span>
-            </div>
-            <div className="space-y-1.5 max-h-40 overflow-y-auto no-scrollbar">
-              {registeredAccounts.map((u) => {
-                const isCurrent =
-                  authUser && Number(authUser.id_pengguna) === Number(u.id_pengguna);
-                return (
-                  <button
-                    key={u.id_pengguna}
-                    type="button"
-                    onClick={() => onSwitchAccount(u)}
-                    className={`w-full p-2 rounded-2xl flex items-center justify-between text-left cursor-pointer ${
-                      isCurrent ? 'y2k-list-row-active' : 'y2k-list-row'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <RetroAvatar
-                        initials={getInitials(u.nama_profil)}
-                        seed={u.id_pengguna}
-                        size="xs"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#111300] truncate">
-                          {u.nama_profil}
-                        </div>
-                        <div className="text-[10px] font-semibold text-[var(--y2k-ink-muted)]">
-                          {u.no_telepon}
-                        </div>
-                      </div>
-                    </div>
-                    {isCurrent && (
-                      <UserCheck
-                        className="w-4 h-4 shrink-0"
-                        style={{ color: 'var(--y2k-tick)' }}
-                        strokeWidth={2.5}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Logout */}
           <RetroPillButton
             variant="danger"
@@ -262,7 +346,7 @@ export const SettingsModal = memo(function SettingsModal({
             className="w-full py-2.5"
           >
             <LogOut className="w-4 h-4" />
-            <span>Keluar dari WhatsNew</span>
+            <span>Keluar dari WhatsApp</span>
           </RetroPillButton>
         </div>
       </div>

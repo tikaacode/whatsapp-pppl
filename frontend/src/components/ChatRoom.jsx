@@ -2,12 +2,14 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import {
   ArrowDown,
   ChevronLeft,
+  Info,
   Lock,
   MessageSquarePlus,
   MoreVertical,
   Palette,
   Phone,
   User,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { Y2K_THEMES } from '../data/themes';
@@ -116,6 +118,8 @@ export const ChatRoom = memo(function ChatRoom({
   activeContact,
   activeTheme,
   onSelectTheme,
+  isOnline = true,
+  pendingQueueCount = 0,
   isLoadingMessages,
   isSendingMessage,
   onSendMessage,
@@ -188,7 +192,7 @@ export const ChatRoom = memo(function ChatRoom({
       <div className="flex-1 flex flex-col items-center justify-center p-6 y2k-chat-canvas relative overflow-hidden">
         <div className="y2k-chat-header-bg absolute inset-x-0 top-0 h-28 pointer-events-none" />
         <div className="relative z-10 y2k-modal-card rounded-[28px] p-8 max-w-sm w-full text-center flex flex-col items-center gap-4">
-          <RetroWordmark text="WhatsNew" orbit />
+          <RetroWordmark text="WhatsApp" orbit />
           <p className="text-xs font-semibold leading-relaxed text-[var(--y2k-ink-soft)]">
             Pilih salah satu percakapan di sebelah kiri atau mulai obrolan baru untuk mengirim pesan terenkripsi end-to-end.
           </p>
@@ -220,6 +224,8 @@ export const ChatRoom = memo(function ChatRoom({
           <RetroAvatar
             initials={activeContact.initials}
             seed={activeContact.contactId || activeContact.name}
+            photoUrl={activeContact.photoUrl}
+            alt={activeContact.name}
             size="md"
           />
 
@@ -285,6 +291,8 @@ export const ChatRoom = memo(function ChatRoom({
                   <RetroAvatar
                     initials={activeContact.initials}
                     seed={activeContact.contactId || activeContact.name}
+                    photoUrl={activeContact.photoUrl}
+                    alt={activeContact.name}
                     size="sm"
                   />
                   <div className="min-w-0">
@@ -315,6 +323,12 @@ export const ChatRoom = memo(function ChatRoom({
                   <Phone className="w-3 h-3 text-[var(--y2k-ink-soft)] shrink-0" />
                   <span className="truncate">{activeContact.phone || 'Nomor tidak tersedia'}</span>
                 </div>
+                {activeContact.about && (
+                  <div className="flex items-start gap-2 text-[11px] font-medium text-[var(--y2k-ink-soft)] pl-5 leading-snug">
+                    <Info className="w-3 h-3 text-[var(--y2k-ink-muted)] shrink-0 mt-0.5" />
+                    <span className="break-words">{activeContact.about}</span>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2.5 border-t-[1.5px] border-dashed border-[#111300]/20 space-y-2">
@@ -380,6 +394,19 @@ export const ChatRoom = memo(function ChatRoom({
           </div>
         </div>
 
+        {(!isOnline || pendingQueueCount > 0) && (
+          <div className="flex justify-center">
+            <div className="px-3.5 py-1.5 rounded-full border-[1.5px] border-[#111300] bg-amber-100 text-[#111300] text-[11px] font-bold flex items-center gap-1.5 shadow-[0_2px_0_#111300]">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {!isOnline
+                  ? 'Mode offline — pesan baru masuk antrean lokal & otomatis terkirim saat online.'
+                  : `Mengirim ${pendingQueueCount} pesan dari antrean offline...`}
+              </span>
+            </div>
+          </div>
+        )}
+
         {isLoadingMessages && activeContact.messages.length === 0 ? (
           showSkeleton ? (
             <div
@@ -419,6 +446,8 @@ export const ChatRoom = memo(function ChatRoom({
                       <RetroAvatar
                         initials={activeContact.initials}
                         seed={activeContact.contactId || activeContact.name}
+                        photoUrl={activeContact.photoUrl}
+                        alt={activeContact.name}
                         size="sm"
                       />
                     </div>

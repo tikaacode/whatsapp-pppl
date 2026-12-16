@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { STATUS_BACKGROUNDS } from '../data/mockData';
+import { STATUS_BACKGROUNDS, getInitials } from '../data/mockData';
 import {
   RetroAvatar,
   RetroCircleButton,
@@ -47,11 +47,22 @@ export const StatusGallery = memo(function StatusGallery({
   onOpenComposer,
   onOpenPrivacy,
 }) {
+  const latestMine = myStatuses.length > 0 ? myStatuses[myStatuses.length - 1] : null;
   const allCards = [
-    ...(myStatuses.length > 0
-      ? [{ ...myStatuses[0], isMineCard: true, count: myStatuses.length }]
+    ...(latestMine
+      ? [{ ...latestMine, isMineCard: true, count: myStatuses.length }]
       : []),
-    ...stories.map((s) => ({ ...s, isMineCard: false })),
+    ...stories.map((group) => ({
+      ...group.latestItem,
+      userId: group.userId,
+      name: group.name,
+      initials: group.initials,
+      photoUrl: group.photoUrl,
+      time: group.time,
+      seen: !group.hasUnseen,
+      count: group.count,
+      isMineCard: false,
+    })),
   ];
 
   return (
@@ -93,9 +104,9 @@ export const StatusGallery = memo(function StatusGallery({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {allCards.map((card, idx) => (
             <button
-              key={card.isMineCard ? 'mine-latest' : card.id}
+              key={card.isMineCard ? 'mine-latest' : `user-${card.userId}`}
               type="button"
-              onClick={() => (card.isMineCard ? onOpenMyStory() : onOpenStory(card.id))}
+              onClick={() => (card.isMineCard ? onOpenMyStory() : onOpenStory(card.userId))}
               className="y2k-panel rounded-[22px] overflow-hidden text-left cursor-pointer transition-transform hover:-translate-y-0.5 active:translate-y-0 flex flex-col"
             >
               <div
@@ -122,7 +133,9 @@ export const StatusGallery = memo(function StatusGallery({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <RetroAvatar
                     initials={card.initials}
-                    seed={card.name}
+                    seed={card.userId || card.name}
+                    photoUrl={card.photoUrl}
+                    alt={card.isMineCard ? 'Status Saya' : card.name}
                     size="xs"
                   />
                   <div className="min-w-0">
@@ -132,6 +145,8 @@ export const StatusGallery = memo(function StatusGallery({
                     <div className="text-[10.5px] font-semibold text-[var(--y2k-ink-muted)] truncate">
                       {card.isMineCard
                         ? `${card.time} · ${card.count} status · ${card.viewersCount} dilihat`
+                        : card.count > 1
+                        ? `${card.time} · ${card.count} status`
                         : card.time}
                     </div>
                   </div>
@@ -526,7 +541,13 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <RetroAvatar initials={currentViewedStory.initials} seed={currentViewedStory.name} size="sm" />
+            <RetroAvatar
+              initials={currentViewedStory.initials}
+              seed={currentViewedStory.userId || currentViewedStory.name}
+              photoUrl={currentViewedStory.photoUrl}
+              alt={currentViewedStory.name}
+              size="sm"
+            />
             <div className="min-w-0">
               <div className="text-xs font-extrabold truncate">{currentViewedStory.name}</div>
               <div className="text-[10.5px] text-white/85 font-semibold">
@@ -536,7 +557,7 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {viewingStoryDeck.isMine && viewingStoryDeck.items.length > 1 && (
+            {viewingStoryDeck.items.length > 1 && (
               <>
                 <RetroCircleButton aria-label="Status sebelumnya" onClick={onPrev} className="w-8 h-8">
                   <ChevronLeft className="w-4 h-4" />
@@ -603,8 +624,17 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
                 </div>
               ) : (
                 currentViewedStory.viewers.map((v) => (
-                  <div key={v.id_pengguna} className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold truncate">{v.nama_profil}</span>
+                  <div key={v.id_pengguna} className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <RetroAvatar
+                        initials={getInitials(v.nama_profil)}
+                        seed={v.id_pengguna || v.nama_profil}
+                        photoUrl={v.foto_profil || ''}
+                        alt={v.nama_profil}
+                        size="xs"
+                      />
+                      <span className="font-bold truncate">{v.nama_profil}</span>
+                    </div>
                     <span className="text-[var(--y2k-ink-muted)] shrink-0">{v.time_ago}</span>
                   </div>
                 ))
@@ -622,7 +652,9 @@ export const StoryViewerOverlay = memo(function StoryViewerOverlay({
         </div>
       ) : (
         <div className="relative z-10 text-center text-[11px] font-semibold text-white/90">
-          Ketuk di mana saja untuk menutup
+          {viewingStoryDeck.items.length > 1
+            ? 'Gunakan tombol ‹ › atau panah keyboard untuk berpindah status · Ketuk area kosong untuk menutup'
+            : 'Ketuk di mana saja untuk menutup'}
         </div>
       )}
     </div>

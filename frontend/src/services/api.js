@@ -59,11 +59,35 @@ export function verifyOtp(phone, otp, namaProfil) {
   });
 }
 
-export function updateProfile(namaProfil) {
+export function updateProfile(
+  namaProfil,
+  { avatarFile = null, removeAvatar = false, about = undefined } = {}
+) {
+  if (avatarFile) {
+    const formData = new FormData();
+    formData.append('nama_profil', namaProfil);
+    formData.append('avatar_file', avatarFile);
+    if (about !== undefined) {
+      formData.append('about', about);
+    }
+    return apiRequest('api/auth.php?action=update_profile', {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  const payload = {
+    nama_profil: namaProfil,
+    remove_avatar: removeAvatar,
+  };
+  if (about !== undefined) {
+    payload.about = about;
+  }
+
   return apiRequest('api/auth.php?action=update_profile', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nama_profil: namaProfil }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -73,16 +97,42 @@ export function logoutUser() {
   });
 }
 
-export function switchDemoUser(userId) {
-  return apiRequest('api/auth.php?action=switch_user', {
+export function registerPublicKeysApi({ identity_key, signed_prekey, one_time_prekey }) {
+  return apiRequest('api/keys.php?action=register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: userId }),
+    body: JSON.stringify({ identity_key, signed_prekey, one_time_prekey }),
   });
 }
 
-export function fetchDemoUsers() {
-  return apiRequest('api/auth.php?action=demo_users');
+export function fetchPublicKeyBundleApi(userId) {
+  return apiRequest(`api/keys.php?action=bundle&user_id=${encodeURIComponent(userId)}`);
+}
+
+export function fetchVapidPublicKeyApi() {
+  return apiRequest('api/notifications.php?action=vapid_public_key');
+}
+
+export function subscribePushApi(subscription) {
+  return apiRequest('api/notifications.php?action=subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription }),
+  });
+}
+
+export function unsubscribePushApi(endpoint = '') {
+  return apiRequest('api/notifications.php?action=unsubscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint }),
+  });
+}
+
+export function sendTestPushApi() {
+  return apiRequest('api/notifications.php?action=test', {
+    method: 'POST',
+  });
 }
 
 export function fetchContacts() {

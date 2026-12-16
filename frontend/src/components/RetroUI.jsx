@@ -1,5 +1,5 @@
-import React, { memo } from 'react';
-import { Check, CheckCheck } from 'lucide-react';
+import React, { memo, useEffect, useState } from 'react';
+import { Check, CheckCheck, Clock } from 'lucide-react';
 import { getRetroAvatarBackground } from '../data/themes';
 
 /**
@@ -79,6 +79,13 @@ export const RetroAvatar = memo(function RetroAvatar({
   size = 'md',
   className = '',
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
+  const showImg = Boolean(photoUrl && !imgFailed);
   const sizeClass =
     size === 'xs'
       ? 'w-7 h-7 text-[10px]'
@@ -93,10 +100,15 @@ export const RetroAvatar = memo(function RetroAvatar({
   return (
     <div
       className={`rounded-full border-[1.5px] border-[#111300] flex items-center justify-center font-extrabold text-[#111300] shrink-0 overflow-hidden select-none ${sizeClass} ${className}`}
-      style={photoUrl ? undefined : { background: getRetroAvatarBackground(seed || initials) }}
+      style={showImg ? undefined : { background: getRetroAvatarBackground(seed || initials) }}
     >
-      {photoUrl ? (
-        <img src={photoUrl} alt={alt || initials} className="w-full h-full object-cover" />
+      {showImg ? (
+        <img
+          src={photoUrl}
+          alt={alt || initials}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
       ) : (
         initials
       )}
@@ -328,7 +340,7 @@ export const AmbientY2KCharms = memo(function AmbientY2KCharms({ variant = 'auth
  * Condensed outlined serif brand wordmark inspired by new-ui-2.jpg.
  */
 export const RetroWordmark = memo(function RetroWordmark({
-  text = 'WhatsNew',
+  text = 'WhatsApp',
   size = 'md',
   orbit = false,
   className = '',
@@ -388,6 +400,16 @@ export const RetroWordmark = memo(function RetroWordmark({
  * Message read/delivered/sent tick styled in crisp Y2K accent.
  */
 export const TickIcon = memo(function TickIcon({ tick, className = '' }) {
+  if (tick === 'pending') {
+    return (
+      <Clock
+        key="pending"
+        title="Menunggu koneksi internet"
+        className={`w-3.5 h-3.5 text-[#767a70] shrink-0 ${className}`}
+        strokeWidth={2.4}
+      />
+    );
+  }
   if (tick === 'read') {
     return (
       <CheckCheck

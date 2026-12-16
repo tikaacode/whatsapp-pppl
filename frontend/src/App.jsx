@@ -2,10 +2,8 @@ import React, { useCallback, useDeferredValue, useEffect, useRef, useState } fro
 import { MessageSquare, X } from 'lucide-react';
 import {
   COUNTRY_OPTIONS,
-  DEMO_ACCOUNTS,
   STATUS_BACKGROUNDS,
   formatLastSeen,
-  getAvatarGradient,
   getInitials,
   getStatusGradientByHex,
   mapBackendStatusToTick,
@@ -16,7 +14,6 @@ import {
   createStatusApi,
   deleteStatusApi,
   fetchContacts,
-  fetchDemoUsers,
   fetchMessages,
   fetchStatusContacts,
   fetchStatusFeed,
@@ -25,10 +22,30 @@ import {
   sendMessageApi,
   sendOtp,
   startConversation,
-  switchDemoUser,
   updateProfile,
   verifyOtp,
 } from './services/api';
+import {
+  enqueueOfflineMessage,
+  loadCachedContacts,
+  loadCachedMessages,
+  loadOfflineQueue,
+  removeOfflineMessage,
+  saveCachedContacts,
+  saveCachedMessages,
+} from './services/localStore';
+import {
+  decryptMessageIfNeeded,
+  encryptMessageForPeer,
+  ensureUserE2eeKeys,
+} from './services/e2eeCrypto';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  getPushStatus,
+  registerWhatsNewServiceWorker,
+  triggerTestPush,
+} from './services/pushNotifications';
 import { AmbientY2KCharms, RetroPillButton, RetroWordmark } from './components/RetroUI';
 import { AuthFlow } from './components/AuthFlow';
 import { Sidebar } from './components/Sidebar';
@@ -67,8 +84,9 @@ function normalizeBackendContact(c, existingMessages = []) {
         : null,
     name,
     phone: c.phone || '',
+    about: c.about || '',
+    photoUrl: c.avatar || c.foto_profil || '',
     initials: getInitials(name),
-    gradient: getAvatarGradient(c.contact_id || name),
     statusText: formatLastSeen(c.last_seen),
     time: last ? last.time : '',
     lastMessageText: last ? last.text : '',
@@ -89,6 +107,15 @@ function mapBackendMessage(m) {
   };
 }
 
+function compareStatusChronological(a, b) {
+  const timeA = a.createdAt ? Date.parse(String(a.createdAt).replace(' ', 'T')) : NaN;
+  const timeB = b.createdAt ? Date.parse(String(b.createdAt).replace(' ', 'T')) : NaN;
+  if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
+    return timeA - timeB;
+  }
+  return (a.id_status || 0) - (b.id_status || 0);
+}
+
 function normalizeBackendStatusItem(item, seenOverride) {
   const name = item.nama_pengguna || 'Kontak';
   const hex = item.warna_latar || '#075e54';
@@ -96,9 +123,12 @@ function normalizeBackendStatusItem(item, seenOverride) {
   return {
     id: `status-${item.id_status}`,
     id_status: Number(item.id_status),
+    userId: Number(item.id_pengguna || 0),
     name,
+    photoUrl: item.foto_profil || '',
     initials: getInitials(name),
     time: item.time_ago || 'Baru saja',
+    createdAt: item.created_at || '',
     seen: typeof seenOverride === 'boolean' ? seenOverride : Boolean(item.sudah_dilihat),
     jenis_status: item.jenis_status || 'teks',
     path_media: item.path_media || null,
@@ -111,6 +141,39 @@ function normalizeBackendStatusItem(item, seenOverride) {
   };
 }
 
+function groupStoriesByUser(flatItems) {
+  const map = new Map();
+  for (const item of flatItems) {
+    const key = item.userId || item.name;
+    if (!map.has(key)) {
+      map.set(key, []);
+    }
+    map.get(key).push(item);
+  }
+
+  const groups = [];
+  for (const [key, list] of map.entries()) {
+    const sorted = [...list].sort(compareStatusChronological);
+    const latestItem = sorted[sorted.length - 1];
+    const firstUnseenIdx = sorted.findIndex((s) => !s.seen);
+    groups.push({
+      userId: latestItem.userId || key,
+      name: latestItem.name,
+      initials: latestItem.initials,
+      photoUrl: latestItem.photoUrl || '',
+      time: latestItem.time,
+      items: sorted,
+      latestItem,
+      count: sorted.length,
+      hasUnseen: firstUnseenIdx !== -1,
+      firstUnseenIndex: firstUnseenIdx !== -1 ? firstUnseenIdx : 0,
+    });
+  }
+
+  groups.sort((a, b) => compareStatusChronological(b.latestItem, a.latestItem));
+  return groups;
+}
+
 export default function App() {
   const otpRefs = useRef([]);
   const toastTimerRef = useRef(null);
@@ -120,6 +183,9 @@ export default function App() {
   const openTokenRef = useRef(0);
   const lastMessageIdRef = useRef(0);
   const activeChatIdRef = useRef(null);
+  const rightPaneModeRef = useRef('CHAT');
+  const authUserIdRef = useRef(null);
+  const isFlushingQueueRef = useRef(false);
 
   // Y2K Light Color Theme State
   const [activeThemeId, setActiveThemeId] = useState(loadSavedThemeId);
@@ -130,7 +196,6 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authStep, setAuthStep] = useState('PHONE'); // 'PHONE' | 'OTP' | 'PROFILE'
   const [authUser, setAuthUser] = useState(null);
-  const [registeredAccounts, setRegisteredAccounts] = useState(DEMO_ACCOUNTS);
 
   // Login Form State
   const [countryIndex, setCountryIndex] = useState(0);
@@ -141,15 +206,31 @@ export default function App() {
 
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [otpCountdown, setOtpCountdown] = useState(45);
+  const [otpBlockedSeconds, setOtpBlockedSeconds] = useState(0);
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
   const [smsBanner, setSmsBanner] = useState({ visible: false, code: '', phone: '' });
 
   // Onboarding & Settings Profile State
   const [profileName, setProfileName] = useState('');
   const [settingsProfileName, setSettingsProfileName] = useState('');
+  const [settingsProfileAbout, setSettingsProfileAbout] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [hasProfilePhoto, setHasProfilePhoto] = useState(false);
   const [profilePhotoPreview, setProfilePhotoPreview] = useState('');
+  const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+  const [removeProfilePhoto, setRemoveProfilePhoto] = useState(false);
+
+  // Offline Queue & Web Push State
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [pendingQueue, setPendingQueue] = useState([]);
+  const [pushStatus, setPushStatus] = useState({
+    supported: false,
+    permission: 'default',
+    subscribed: false,
+  });
+  const [isTogglingPush, setIsTogglingPush] = useState(false);
 
   // Workspace Layout & Navigation State
   const [activeTab, setActiveTab] = useState('CHAT'); // 'CHAT' | 'STATUS'
@@ -191,6 +272,59 @@ export default function App() {
   useEffect(() => {
     activeChatIdRef.current = activeChatId;
   }, [activeChatId]);
+
+  useEffect(() => {
+    rightPaneModeRef.current = rightPaneMode;
+  }, [rightPaneMode]);
+
+  useEffect(() => {
+    authUserIdRef.current = authUser?.id_pengguna ? Number(authUser.id_pengguna) : null;
+  }, [authUser]);
+
+  // Pantau status koneksi internet (online / offline) untuk antrean pesan ACT-002
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Daftarkan Service Worker PWA untuk Web Push Notification latar belakang
+  useEffect(() => {
+    registerWhatsNewServiceWorker().then(() => {
+      getPushStatus().then(setPushStatus);
+    });
+  }, []);
+
+  // Countdown pemblokiran sementara setelah 5x salah OTP (OTPBlocked_Event)
+  useEffect(() => {
+    if (otpBlockedSeconds <= 0) return undefined;
+    const id = setInterval(() => {
+      setOtpBlockedSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [otpBlockedSeconds]);
+
+  // Sinkronkan jumlah & daftar penonton secara live saat StoryViewerOverlay milik sendiri terbuka
+  useEffect(() => {
+    setViewingStoryDeck((prev) => {
+      if (!prev || !prev.isMine) return prev;
+      if (myStatuses.length === 0) return null;
+      const currentId = prev.items[prev.index]?.id_status;
+      const matchedIdx = currentId
+        ? myStatuses.findIndex((s) => s.id_status === currentId)
+        : -1;
+      return {
+        ...prev,
+        items: myStatuses,
+        index: matchedIdx !== -1 ? matchedIdx : Math.min(prev.index, myStatuses.length - 1),
+      };
+    });
+  }, [myStatuses]);
 
   useEffect(() => {
     document.documentElement.classList.remove('dark');
@@ -238,9 +372,9 @@ export default function App() {
   const selectedCountry = COUNTRY_OPTIONS[countryIndex] || COUNTRY_OPTIONS[0];
   const activeContact = contacts.find((c) => c.id === activeChatId) || null;
   const totalUnread = contacts.reduce((sum, c) => sum + (c.unread || 0), 0);
-  const hasUnseenStatus = stories.some((s) => !s.seen);
+  const hasUnseenStatus = stories.some((g) => g.hasUnseen);
   const myStatusPosted = myStatuses.length > 0;
-  const latestMyStatus = myStatuses[0] || null;
+  const latestMyStatus = myStatuses.length > 0 ? myStatuses[myStatuses.length - 1] : null;
   const displayUserName = (authUser && authUser.nama_profil) || profileName || 'Pengguna';
   const initials = getInitials(displayUserName);
 
@@ -263,7 +397,9 @@ export default function App() {
       const feedRes = await fetchStatusFeed();
       const d = feedRes.data || {};
       const myList = Array.isArray(d.my_status)
-        ? d.my_status.map((item) => normalizeBackendStatusItem(item, true))
+        ? d.my_status
+            .map((item) => normalizeBackendStatusItem(item, true))
+            .sort(compareStatusChronological)
         : [];
       const recentList = Array.isArray(d.recent_updates)
         ? d.recent_updates.map((item) => normalizeBackendStatusItem(item, false))
@@ -273,7 +409,7 @@ export default function App() {
         : [];
 
       setMyStatuses(myList);
-      setStories([...recentList, ...viewedList]);
+      setStories(groupStoriesByUser([...recentList, ...viewedList]));
     } catch {
       // Ignore transient refresh failure
     }
@@ -282,7 +418,23 @@ export default function App() {
   const loadMessagesForContact = useCallback(
     async (contact, markUnreadZero = true) => {
       if (!contact) return;
+      const uid = authUserIdRef.current;
       const token = ++openTokenRef.current;
+
+      // Hydrate dari cache lokal agar pesan langsung tampil (dan terbaca saat offline)
+      if (uid && (!contact.messages || contact.messages.length === 0)) {
+        const cached = loadCachedMessages(uid, contact.id);
+        if (cached.length > 0) {
+          setContacts((prev) =>
+            prev.map((c) => (c.id === contact.id && c.messages.length === 0 ? { ...c, messages: cached } : c))
+          );
+        }
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
+
       setIsLoadingMessages(true);
       try {
         let convId = contact.conversationId;
@@ -296,9 +448,36 @@ export default function App() {
         const msgRes = await fetchMessages(convId);
         if (token !== openTokenRef.current) return;
 
-        const mapped = (Array.isArray(msgRes.data) ? msgRes.data : []).map(mapBackendMessage);
+        const rawMapped = (Array.isArray(msgRes.data) ? msgRes.data : []).map(mapBackendMessage);
+        const mapped = await Promise.all(
+          rawMapped.map(async (m) => ({
+            ...m,
+            text: await decryptMessageIfNeeded(uid, m.text),
+          }))
+        );
+        if (token !== openTokenRef.current) return;
+
         lastMessageIdRef.current = mapped.length ? Math.max(...mapped.map((m) => m.id)) : 0;
-        const lastMsg = mapped.length ? mapped[mapped.length - 1] : null;
+
+        // Gabungkan pesan offline pending yang masih menunggu terkirim untuk kontak ini
+        const queuedForContact = uid
+          ? loadOfflineQueue(uid)
+              .filter((q) => q.contactKey === contact.id)
+              .map((q) => ({
+                id: q.tempId,
+                clientId: q.clientId,
+                from: 'me',
+                text: q.text,
+                time: q.time,
+                tick: 'pending',
+              }))
+          : [];
+        const mergedMessages = [...mapped, ...queuedForContact];
+        const lastMsg = mergedMessages.length ? mergedMessages[mergedMessages.length - 1] : null;
+
+        if (uid) {
+          saveCachedMessages(uid, contact.id, mergedMessages);
+        }
 
         setContacts((prev) =>
           prev.map((c) =>
@@ -311,13 +490,15 @@ export default function App() {
                   lastMessageText: lastMsg ? lastMsg.text : c.lastMessageText,
                   lastMessageIsMine: lastMsg ? lastMsg.from === 'me' : c.lastMessageIsMine,
                   lastMessageTick: lastMsg ? lastMsg.tick : c.lastMessageTick,
-                  messages: mapped,
+                  messages: mergedMessages,
                 }
               : c
           )
         );
       } catch (err) {
-        showToast(err.message || 'Gagal memuat riwayat percakapan');
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          showToast(err.message || 'Gagal memuat riwayat percakapan');
+        }
       } finally {
         if (token === openTokenRef.current) {
           setIsLoadingMessages(false);
@@ -329,37 +510,74 @@ export default function App() {
 
   const loadWorkspaceData = useCallback(
     async ({ autoSelectFirst = false } = {}) => {
+      const uid = authUserIdRef.current;
+
+      // Hydrate dari cache lokal agar daftar chat langsung tampil bahkan saat offline
+      if (uid) {
+        const cached = loadCachedContacts(uid);
+        if (cached.length > 0) {
+          setContacts((prev) => (prev.length === 0 ? cached : prev));
+        }
+        setPendingQueue(loadOfflineQueue(uid));
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setIsLoadingContacts(false);
+        return;
+      }
+
       setIsLoadingContacts(true);
       let loadedContacts = [];
       try {
         const contactsRes = await fetchContacts();
         const rows = Array.isArray(contactsRes.data) ? contactsRes.data : [];
-        loadedContacts = rows.map((row) => normalizeBackendContact(row, []));
+        const normalized = rows.map((row) => normalizeBackendContact(row, []));
+        loadedContacts = await Promise.all(
+          normalized.map(async (c) => ({
+            ...c,
+            lastMessageText: c.lastMessageText
+              ? await decryptMessageIfNeeded(uid, c.lastMessageText)
+              : '',
+          }))
+        );
         setContacts((prev) => {
           const msgMap = new Map(prev.map((p) => [p.id, p.messages || []]));
-          return loadedContacts.map((item) => ({
-            ...item,
-            messages: msgMap.get(item.id) || [],
-          }));
+          const openChatId = rightPaneModeRef.current === 'CHAT' ? activeChatIdRef.current : null;
+          const merged = loadedContacts.map((item) => {
+            const existingMsgs = msgMap.get(item.id) || (uid ? loadCachedMessages(uid, item.id) : []);
+            return {
+              ...item,
+              unread: openChatId && item.id === openChatId ? 0 : item.unread,
+              messages: existingMsgs,
+            };
+          });
+          if (uid) {
+            saveCachedContacts(uid, merged);
+          }
+          return merged;
         });
       } catch {
-        // Keep current contacts
+        // Keep current/cached contacts
       } finally {
         setIsLoadingContacts(false);
       }
 
-      if (autoSelectFirst && loadedContacts.length > 0) {
+      const isDesktopViewport = typeof window !== 'undefined' && window.innerWidth >= 768;
+      if (autoSelectFirst && isDesktopViewport && loadedContacts.length > 0) {
+        const params = new URLSearchParams(window.location.search);
+        const deepLinkChat = params.get('chat');
         const target =
-          loadedContacts.find((c) => c.id === activeChatIdRef.current) || loadedContacts[0];
+          (deepLinkChat && loadedContacts.find((c) => c.id === deepLinkChat)) ||
+          loadedContacts.find((c) => c.id === activeChatIdRef.current) ||
+          loadedContacts[0];
         setActiveChatId(target.id);
-        loadMessagesForContact(target, false);
+        loadMessagesForContact(target, true);
       } else if (
+        activeChatIdRef.current &&
         loadedContacts.length > 0 &&
-        (!activeChatIdRef.current || !loadedContacts.some((c) => c.id === activeChatIdRef.current))
+        !loadedContacts.some((c) => c.id === activeChatIdRef.current)
       ) {
-        const first = loadedContacts[0];
-        setActiveChatId(first.id);
-        loadMessagesForContact(first, false);
+        setActiveChatId(null);
       }
 
       await loadBackendStatusFeed();
@@ -381,22 +599,29 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const usersRes = await fetchDemoUsers();
-        if (!cancelled && Array.isArray(usersRes.data) && usersRes.data.length > 0) {
-          setRegisteredAccounts(usersRes.data);
-        }
-      } catch {
-        // Ignore if unavailable
-      }
-
-      try {
         const me = await checkSession();
         if (!cancelled && me.authenticated && me.data) {
           setAuthUser(me.data);
-          setProfileName(me.data.nama_profil || '');
-          setSettingsProfileName(me.data.nama_profil || '');
-          setIsAuthenticated(true);
-          await loadWorkspaceData({ autoSelectFirst: true });
+          const savedPhoto = me.data.foto_profil || '';
+          setHasProfilePhoto(Boolean(savedPhoto));
+          setProfilePhotoPreview(savedPhoto);
+
+          if (me.data.needs_profile_setup) {
+            setProfileName('');
+            setSettingsProfileName('');
+            setSettingsProfileAbout(me.data.about || '');
+            setAuthStep('PROFILE');
+            setIsAuthenticated(false);
+          } else {
+            authUserIdRef.current = Number(me.data.id_pengguna);
+            setProfileName(me.data.nama_profil || '');
+            setSettingsProfileName(me.data.nama_profil || '');
+            setSettingsProfileAbout(me.data.about || '');
+            setIsAuthenticated(true);
+            ensureUserE2eeKeys(Number(me.data.id_pengguna));
+            getPushStatus().then(setPushStatus);
+            await loadWorkspaceData({ autoSelectFirst: true });
+          }
         }
       } catch {
         // Unauthenticated stays on login flow
@@ -448,7 +673,13 @@ export default function App() {
           Array.isArray(res.delivered_ids) ? res.delivered_ids.map(Number) : []
         );
 
-        const incoming = rawList.map(mapBackendMessage);
+        const uid = authUserIdRef.current;
+        const incoming = await Promise.all(
+          rawList.map(mapBackendMessage).map(async (m) => ({
+            ...m,
+            text: await decryptMessageIfNeeded(uid, m.text),
+          }))
+        );
         if (incoming.length > 0) {
           lastMessageIdRef.current = Math.max(
             lastMessageIdRef.current,
@@ -484,6 +715,9 @@ export default function App() {
             if (fresh.length === 0 && !receiptsChanged) return c;
 
             const merged = [...updatedExisting, ...fresh];
+            if (uid) {
+              saveCachedMessages(uid, c.id, merged);
+            }
             const lastItem = merged[merged.length - 1];
             return {
               ...c,
@@ -505,6 +739,12 @@ export default function App() {
 
   // Auth handlers
   const requestOtpCode = async (isResend = false) => {
+    if (otpBlockedSeconds > 0) {
+      return;
+    }
+    if (isResend && otpCountdown > 0) {
+      return;
+    }
     const digitsOnly = phoneNumber.replace(/\D/g, '');
     if (digitsOnly.length < 8) {
       setPhoneError('Nomor telepon tidak valid. Masukkan minimal 8 digit.');
@@ -521,8 +761,9 @@ export default function App() {
       const res = await sendOtp(rawApiPhone);
       const data = res.data || {};
       const otpCode = data.otp_debug ? String(data.otp_debug).slice(0, 6) : '';
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpBlockedSeconds(0);
       if (otpCode) {
-        setOtpDigits(otpCode.split(''));
         showSmsNotification(otpCode, formattedFullPhone);
       } else {
         showToast(isResend ? 'Kode OTP baru dikirim' : 'Kode verifikasi dikirim via SMS');
@@ -531,7 +772,11 @@ export default function App() {
       setAuthStep('OTP');
     } catch (err) {
       const msg = err.message || 'Gagal mengirim kode verifikasi.';
-      if (err.status === 400) {
+      if (err.status === 429 && err.payload?.blocked) {
+        setOtpBlockedSeconds(Number(err.payload.retry_after || 300));
+        setAuthStep('OTP');
+        showToast(msg);
+      } else if (err.status === 400) {
         setPhoneError(msg);
       } else {
         showToast(msg);
@@ -554,6 +799,11 @@ export default function App() {
   };
 
   const handleOtpKeyDown = (e, idx) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleVerifyOtp();
+      return;
+    }
     if (e.key === 'Backspace' && !otpDigits[idx] && idx > 0) {
       setOtpDigits((prev) => {
         const next = [...prev];
@@ -596,22 +846,40 @@ export default function App() {
       setSmsBanner({ visible: false, code: '', phone: '' });
       setAuthUser(userData);
 
-      if (userData.is_new_user) {
+      if (userData.is_new_user || userData.needs_profile_setup) {
+        authUserIdRef.current = Number(userData.id_pengguna);
         setProfileName('');
+        setSettingsProfileAbout(userData.about || '');
         setHasProfilePhoto(false);
         setProfilePhotoPreview('');
+        setProfilePhotoFile(null);
+        setRemoveProfilePhoto(false);
         setAuthStep('PROFILE');
       } else {
+        authUserIdRef.current = Number(userData.id_pengguna);
         setProfileName(userData.nama_profil || '');
         setSettingsProfileName(userData.nama_profil || '');
+        setSettingsProfileAbout(userData.about || '');
+        const savedPhoto = userData.foto_profil || '';
+        setHasProfilePhoto(Boolean(savedPhoto));
+        setProfilePhotoPreview(savedPhoto);
+        setProfilePhotoFile(null);
+        setRemoveProfilePhoto(false);
         setIsAuthenticated(true);
         setActiveTab('CHAT');
         setRightPaneMode('CHAT');
         setMobileRightView(null);
+        ensureUserE2eeKeys(Number(userData.id_pengguna));
+        getPushStatus().then(setPushStatus);
         await loadWorkspaceData({ autoSelectFirst: true });
-        showToast(`Selamat datang di WhatsNew, ${userData.nama_profil || 'Pengguna'}`);
+        showToast(`Selamat datang di WhatsApp, ${userData.nama_profil || 'Pengguna'}`);
       }
     } catch (err) {
+      if (err.status === 429 && err.payload?.blocked) {
+        setOtpBlockedSeconds(Number(err.payload.retry_after || 300));
+        setOtpDigits(['', '', '', '', '', '']);
+        setSmsBanner({ visible: false, code: '', phone: '' });
+      }
       showToast(err.message || 'Kode OTP tidak valid.');
     } finally {
       setIsSubmittingAuth(false);
@@ -621,6 +889,8 @@ export default function App() {
   const handleProfilePhotoPick = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    setProfilePhotoFile(file);
+    setRemoveProfilePhoto(false);
     const reader = new FileReader();
     reader.onload = (ev) => {
       setProfilePhotoPreview(String(ev.target?.result || ''));
@@ -628,6 +898,16 @@ export default function App() {
       showToast('Foto profil dipilih');
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleRemoveProfilePhoto = () => {
+    setProfilePhotoFile(null);
+    setProfilePhotoPreview('');
+    setHasProfilePhoto(false);
+    setRemoveProfilePhoto(true);
+    if (profileFileRef.current) {
+      profileFileRef.current.value = '';
+    }
   };
 
   const handleSaveInitialProfile = async () => {
@@ -639,16 +919,28 @@ export default function App() {
 
     setIsSubmittingAuth(true);
     try {
-      const res = await updateProfile(trimmed);
+      const res = await updateProfile(trimmed, {
+        avatarFile: profilePhotoFile,
+        removeAvatar: removeProfilePhoto,
+      });
       if (res.data) {
+        authUserIdRef.current = Number(res.data.id_pengguna);
         setAuthUser(res.data);
         setProfileName(res.data.nama_profil || trimmed);
         setSettingsProfileName(res.data.nama_profil || trimmed);
+        setSettingsProfileAbout(res.data.about || '');
+        const savedPhoto = res.data.foto_profil || '';
+        setHasProfilePhoto(Boolean(savedPhoto));
+        setProfilePhotoPreview(savedPhoto);
+        ensureUserE2eeKeys(Number(res.data.id_pengguna));
       }
+      setProfilePhotoFile(null);
+      setRemoveProfilePhoto(false);
       setIsAuthenticated(true);
       setActiveTab('CHAT');
       setRightPaneMode('CHAT');
       setMobileRightView(null);
+      getPushStatus().then(setPushStatus);
       await loadWorkspaceData({ autoSelectFirst: true });
       showToast('Profil berhasil disimpan');
     } catch (err) {
@@ -668,20 +960,24 @@ export default function App() {
 
     setIsSavingProfile(true);
     try {
-      const res = await updateProfile(trimmed);
+      const res = await updateProfile(trimmed, {
+        avatarFile: profilePhotoFile,
+        removeAvatar: removeProfilePhoto,
+        about: settingsProfileAbout.trim(),
+      });
       if (res.data) {
         setAuthUser(res.data);
         setProfileName(res.data.nama_profil || trimmed);
         setSettingsProfileName(res.data.nama_profil || trimmed);
-        setRegisteredAccounts((prev) =>
-          prev.map((acc) =>
-            Number(acc.id_pengguna) === Number(res.data.id_pengguna)
-              ? { ...acc, nama_profil: res.data.nama_profil || trimmed }
-              : acc
-          )
-        );
+        setSettingsProfileAbout(res.data.about || '');
+        const savedPhoto = res.data.foto_profil || '';
+        setHasProfilePhoto(Boolean(savedPhoto));
+        setProfilePhotoPreview(savedPhoto);
       }
-      showToast('Nama profil diperbarui');
+      setProfilePhotoFile(null);
+      setRemoveProfilePhoto(false);
+      await loadBackendStatusFeed();
+      showToast('Profil berhasil diperbarui');
     } catch (err) {
       showToast(err.message || 'Gagal memperbarui profil');
     } finally {
@@ -689,36 +985,58 @@ export default function App() {
     }
   };
 
-  const handleSwitchAccount = async (user) => {
-    setShowSettingsModal(false);
+  const handleTogglePush = async () => {
+    setIsTogglingPush(true);
     try {
-      const res = await switchDemoUser(user.id_pengguna);
-      if (res.success && res.data) {
-        setAuthUser(res.data);
-        setProfileName(res.data.nama_profil || '');
-        setSettingsProfileName(res.data.nama_profil || '');
-        setActiveChatId(null);
-        setContacts([]);
-        setActiveTab('CHAT');
-        setRightPaneMode('CHAT');
-        setMobileRightView(null);
-        await loadWorkspaceData({ autoSelectFirst: true });
-        showToast(`Beralih ke ${res.data.nama_profil}`);
+      if (pushStatus.subscribed) {
+        await disablePushNotifications();
+        showToast('Notifikasi push latar belakang dinonaktifkan');
+      } else {
+        await enablePushNotifications();
+        showToast('Notifikasi push latar belakang aktif!');
       }
     } catch (err) {
-      showToast(err.message || 'Gagal beralih akun');
+      showToast(err.message || 'Gagal mengubah pengaturan notifikasi push');
+    } finally {
+      const nextStatus = await getPushStatus();
+      setPushStatus(nextStatus);
+      setIsTogglingPush(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setIsTogglingPush(true);
+    try {
+      const res = await triggerTestPush();
+      showToast(res.message || 'Tes notifikasi dikirim');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim tes notifikasi');
+    } finally {
+      setIsTogglingPush(false);
     }
   };
 
   const handleLogout = async () => {
     setShowSettingsModal(false);
     try {
+      await disablePushNotifications();
+    } catch {
+      // Non-blocking
+    }
+    try {
       await logoutUser();
     } catch {
       // Clear local session regardless
     }
+    authUserIdRef.current = null;
     setIsAuthenticated(false);
     setAuthUser(null);
+    setHasProfilePhoto(false);
+    setProfilePhotoPreview('');
+    setProfilePhotoFile(null);
+    setRemoveProfilePhoto(false);
+    setPushStatus((prev) => ({ ...prev, subscribed: false }));
+    setPendingQueue([]);
     setAuthStep('PHONE');
     setOtpDigits(['', '', '', '', '', '']);
     setSmsBanner({ visible: false, code: '', phone: '' });
@@ -730,7 +1048,7 @@ export default function App() {
     setActiveTab('CHAT');
     setRightPaneMode('CHAT');
     setMobileRightView(null);
-    showToast('Anda telah keluar dari WhatsNew');
+    showToast('Anda telah keluar dari WhatsApp');
   };
 
   // Chat handlers
@@ -755,29 +1073,49 @@ export default function App() {
     setMobileRightView(null);
   }, []);
 
-  const handleSendMessage = useCallback(
-    async (rawText) => {
-      if (!activeContact || isSendingMessage) return false;
-      const text = String(rawText || '').trim();
-      if (!text) return false;
+  // Flush antrean pesan offline saat koneksi internet kembali online (ACT-002)
+  const flushOfflineQueue = useCallback(async () => {
+    const uid = authUserIdRef.current;
+    if (!uid || isFlushingQueueRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return;
+    }
+    const queue = loadOfflineQueue(uid);
+    if (queue.length === 0) return;
 
-      setIsSendingMessage(true);
-      const targetId = activeContact.id;
-
-      try {
-        let convId = activeContact.conversationId;
+    isFlushingQueueRef.current = true;
+    let sentCount = 0;
+    try {
+      for (const item of queue) {
+        let convId = item.conversationId;
         if (!convId) {
-          const startRes = await startConversation(activeContact.contactId);
+          const startRes = await startConversation(item.contactId);
           convId = Number(startRes.data?.conversation_id || startRes.data?.id_percakapan || 0);
         }
-        const sendRes = await sendMessageApi(convId, text);
-        const saved = mapBackendMessage(sendRes.data);
-        lastMessageIdRef.current = Math.max(lastMessageIdRef.current, saved.id);
+        if (!convId) continue;
+
+        const wireText = await encryptMessageForPeer(uid, item.contactId, item.text);
+        const sendRes = await sendMessageApi(convId, wireText);
+        const saved = {
+          ...mapBackendMessage(sendRes.data),
+          text: item.text,
+        };
+        if (activeChatIdRef.current === item.contactKey) {
+          lastMessageIdRef.current = Math.max(lastMessageIdRef.current, saved.id);
+        }
+
+        const nextQ = removeOfflineMessage(uid, item.clientId);
+        setPendingQueue(nextQ);
+        sentCount += 1;
 
         setContacts((prev) =>
           prev.map((c) => {
-            if (c.id !== targetId) return c;
-            const exists = c.messages.some((m) => m.id === saved.id);
+            if (c.id !== item.contactKey) return c;
+            const replaced = c.messages.map((m) =>
+              m.clientId === item.clientId ? saved : m
+            );
+            const hasSaved = replaced.some((m) => m.id === saved.id);
+            const finalMsgs = hasSaved ? replaced : [...replaced, saved];
+            saveCachedMessages(uid, c.id, finalMsgs);
             return {
               ...c,
               conversationId: convId,
@@ -785,12 +1123,135 @@ export default function App() {
               lastMessageText: saved.text,
               lastMessageIsMine: true,
               lastMessageTick: saved.tick,
-              messages: exists ? c.messages : [...c.messages, saved],
+              messages: finalMsgs,
+            };
+          })
+        );
+      }
+      if (sentCount > 0) {
+        showToast(`${sentCount} pesan dari antrean offline berhasil terkirim`);
+      }
+    } catch {
+      // Akan dicoba ulang otomatis saat koneksi stabil
+    } finally {
+      isFlushingQueueRef.current = false;
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (isAuthenticated && isOnline && pendingQueue.length > 0) {
+      flushOfflineQueue();
+    }
+  }, [isAuthenticated, isOnline, pendingQueue.length, flushOfflineQueue]);
+
+  // Buka chat otomatis saat pengguna mengklik notifikasi push latar belakang
+  useEffect(() => {
+    if (!isAuthenticated || !('serviceWorker' in navigator)) return undefined;
+    const onSwMessage = (event) => {
+      if (event.data?.type === 'WHATSNEW_OPEN_CHAT' && event.data.senderId) {
+        openChat(String(event.data.senderId));
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [isAuthenticated, openChat]);
+
+  const handleSendMessage = useCallback(
+    async (rawText) => {
+      if (!activeContact || isSendingMessage) return false;
+      const text = String(rawText || '').trim();
+      if (!text) return false;
+
+      const uid = authUserIdRef.current;
+      const targetId = activeContact.id;
+      const now = new Date();
+      const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const queueLocally = () => {
+        if (!uid) return false;
+        const clientId = `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const tempId = -Date.now();
+        const pendingMsg = {
+          id: tempId,
+          clientId,
+          from: 'me',
+          text,
+          time: nowHHMM,
+          tick: 'pending',
+        };
+        const nextQ = enqueueOfflineMessage(uid, {
+          clientId,
+          tempId,
+          contactId: activeContact.contactId,
+          contactKey: targetId,
+          conversationId: activeContact.conversationId,
+          text,
+          time: nowHHMM,
+        });
+        setPendingQueue(nextQ);
+        setContacts((prev) =>
+          prev.map((c) => {
+            if (c.id !== targetId) return c;
+            const merged = [...c.messages, pendingMsg];
+            saveCachedMessages(uid, c.id, merged);
+            return {
+              ...c,
+              time: nowHHMM,
+              lastMessageText: text,
+              lastMessageIsMine: true,
+              lastMessageTick: 'pending',
+              messages: merged,
+            };
+          })
+        );
+        showToast('Sedang offline — pesan masuk antrean lokal & otomatis terkirim saat online');
+        return true;
+      };
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return queueLocally();
+      }
+
+      setIsSendingMessage(true);
+      try {
+        let convId = activeContact.conversationId;
+        if (!convId) {
+          const startRes = await startConversation(activeContact.contactId);
+          convId = Number(startRes.data?.conversation_id || startRes.data?.id_percakapan || 0);
+        }
+        const wireText = await encryptMessageForPeer(uid, activeContact.contactId, text);
+        const sendRes = await sendMessageApi(convId, wireText);
+        const saved = {
+          ...mapBackendMessage(sendRes.data),
+          text,
+        };
+        lastMessageIdRef.current = Math.max(lastMessageIdRef.current, saved.id);
+
+        setContacts((prev) =>
+          prev.map((c) => {
+            if (c.id !== targetId) return c;
+            const exists = c.messages.some((m) => m.id === saved.id);
+            const merged = exists ? c.messages : [...c.messages, saved];
+            if (uid) {
+              saveCachedMessages(uid, c.id, merged);
+            }
+            return {
+              ...c,
+              conversationId: convId,
+              time: saved.time || c.time,
+              lastMessageText: saved.text,
+              lastMessageIsMine: true,
+              lastMessageTick: saved.tick,
+              messages: merged,
             };
           })
         );
         return true;
       } catch (err) {
+        // Jika gagal karena jaringan terputus (tanpa status HTTP), masukkan ke antrean offline
+        if (!err.status) {
+          return queueLocally();
+        }
         showToast(err.message || 'Gagal mengirim pesan');
         return false;
       } finally {
@@ -801,29 +1262,80 @@ export default function App() {
   );
 
   // Status 24h handlers
+  const markStoryItemSeen = useCallback(async (ownerUserId, statusId) => {
+    if (!statusId) return;
+    setStories((prev) =>
+      prev.map((group) => {
+        if (group.userId !== ownerUserId) return group;
+        const nextItems = group.items.map((item) =>
+          item.id_status === statusId ? { ...item, seen: true } : item
+        );
+        const firstUnseenIdx = nextItems.findIndex((s) => !s.seen);
+        return {
+          ...group,
+          items: nextItems,
+          latestItem: nextItems[nextItems.length - 1],
+          hasUnseen: firstUnseenIdx !== -1,
+          firstUnseenIndex: firstUnseenIdx !== -1 ? firstUnseenIdx : 0,
+        };
+      })
+    );
+
+    try {
+      await markStatusViewed(statusId);
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
   const openStory = useCallback(
-    async (storyId) => {
-      const target = stories.find((s) => s.id === storyId);
-      if (!target) return;
+    async (ownerUserId) => {
+      const group = stories.find((g) => g.userId === ownerUserId);
+      if (!group || !group.items.length) return;
+
+      const startIndex = group.firstUnseenIndex || 0;
+      const startItem = group.items[startIndex] || group.items[0];
+      const deckItems = group.items.map((item, idx) =>
+        idx === startIndex ? { ...item, seen: true } : item
+      );
 
       setShowViewersDrawer(false);
       setViewingStoryDeck({
-        items: [{ ...target, seen: true }],
-        index: 0,
+        items: deckItems,
+        index: startIndex,
         isMine: false,
+        ownerUserId: group.userId,
       });
       setMobileRightView('STORY');
-      setStories((prev) => prev.map((s) => (s.id === storyId ? { ...s, seen: true } : s)));
 
-      if (target.id_status) {
-        try {
-          await markStatusViewed(target.id_status);
-        } catch {
-          // Non-blocking
-        }
+      if (startItem && startItem.id_status) {
+        await markStoryItemSeen(group.userId, startItem.id_status);
       }
     },
-    [stories]
+    [stories, markStoryItemSeen]
+  );
+
+  const navigateStoryDeck = useCallback(
+    (delta) => {
+      setViewingStoryDeck((d) => {
+        if (!d || d.items.length <= 1) return d;
+        const nextIndex = (d.index + delta + d.items.length) % d.items.length;
+        const nextItem = d.items[nextIndex];
+        if (!d.isMine && nextItem && nextItem.id_status && !nextItem.seen) {
+          markStoryItemSeen(d.ownerUserId, nextItem.id_status);
+        }
+        const nextItems =
+          !d.isMine && nextItem && !nextItem.seen
+            ? d.items.map((it, idx) => (idx === nextIndex ? { ...it, seen: true } : it))
+            : d.items;
+        return {
+          ...d,
+          items: nextItems,
+          index: nextIndex,
+        };
+      });
+    },
+    [markStoryItemSeen]
   );
 
   const openMyStory = useCallback(() => {
@@ -913,6 +1425,11 @@ export default function App() {
       showToast('Pilih gambar atau tuliskan keterangan status');
       return;
     }
+    if (statusPrivacy === 'hanya_terpilih' && selectedAudienceIds.length === 0) {
+      showToast('Pilih minimal 1 kontak untuk privasi "Hanya bagikan dengan..."');
+      openStatusPrivacy('STATUS_CREATE');
+      return;
+    }
 
     setIsPostingStatus(true);
     try {
@@ -929,6 +1446,9 @@ export default function App() {
       setStatusCaption('');
       setStatusMediaFile(null);
       setStatusMediaPreview('');
+      if (statusMediaFileRef.current) {
+        statusMediaFileRef.current.value = '';
+      }
       setActiveTab('STATUS');
       setRightPaneMode('STATUS_GALLERY');
       setMobileRightView(null);
@@ -949,8 +1469,15 @@ export default function App() {
 
   const openSettings = useCallback(() => {
     setSettingsProfileName(displayUserName);
+    setSettingsProfileAbout(authUser?.about || '');
+    const savedPhoto = authUser?.foto_profil || '';
+    setHasProfilePhoto(Boolean(savedPhoto));
+    setProfilePhotoPreview(savedPhoto);
+    setProfilePhotoFile(null);
+    setRemoveProfilePhoto(false);
+    getPushStatus().then(setPushStatus);
     setShowSettingsModal(true);
-  }, [displayUserName]);
+  }, [displayUserName, authUser?.foto_profil, authUser?.about]);
 
   const filteredContacts = contacts.filter((c) => {
     const q = deferredSearchQuery.toLowerCase().trim();
@@ -976,12 +1503,15 @@ export default function App() {
           phone: c.phone,
         }));
 
-  const recentStories = stories.filter((s) => !s.seen);
-  const viewedStories = stories.filter((s) => s.seen);
+  const recentStories = stories.filter((g) => g.hasUnseen);
+  const viewedStories = stories.filter((g) => !g.hasUnseen);
   const currentViewedStory = viewingStoryDeck
     ? viewingStoryDeck.items[viewingStoryDeck.index] || null
     : null;
   const otpTimerLabel = `00:${String(otpCountdown).padStart(2, '0')}`;
+  const otpBlockedLabel = `${String(Math.floor(otpBlockedSeconds / 60)).padStart(2, '0')}:${String(
+    otpBlockedSeconds % 60
+  ).padStart(2, '0')}`;
 
   return (
     <div
@@ -1014,7 +1544,7 @@ export default function App() {
               </button>
             </div>
             <p className="text-xs text-[#4c5146] mt-0.5 leading-snug">
-              WhatsNew: Kode verifikasi Anda adalah{' '}
+              WhatsApp: Kode verifikasi Anda adalah{' '}
               <strong className="tracking-wider font-extrabold text-[#111300]">
                 {smsBanner.code}
               </strong>
@@ -1049,9 +1579,9 @@ export default function App() {
       {isCheckingSession ? (
         <div className="relative z-10 h-full w-full flex items-center justify-center p-4">
           <div className="y2k-modal-card rounded-[26px] px-8 py-6 flex flex-col items-center gap-3">
-            <RetroWordmark text="WhatsNew" orbit />
+            <RetroWordmark text="WhatsApp" orbit />
             <span className="text-xs font-extrabold text-[#4c5146]">
-              Memuat WhatsNew...
+              Memuat WhatsApp...
             </span>
           </div>
         </div>
@@ -1074,6 +1604,8 @@ export default function App() {
           otpDigits={otpDigits}
           otpRefs={otpRefs}
           otpTimerLabel={otpTimerLabel}
+          otpBlockedSeconds={otpBlockedSeconds}
+          otpBlockedLabel={otpBlockedLabel}
           isSubmittingAuth={isSubmittingAuth}
           onRequestOtp={requestOtpCode}
           onOtpInput={handleOtpInput}
@@ -1082,16 +1614,15 @@ export default function App() {
           onVerifyOtp={handleVerifyOtp}
           profileFileRef={profileFileRef}
           hasProfilePhoto={hasProfilePhoto}
-          setHasProfilePhoto={setHasProfilePhoto}
           profilePhotoPreview={profilePhotoPreview}
-          setProfilePhotoPreview={setProfilePhotoPreview}
           onProfilePhotoPick={handleProfilePhotoPick}
+          onRemoveProfilePhoto={handleRemoveProfilePhoto}
           profileName={profileName}
           setProfileName={setProfileName}
           onSaveInitialProfile={handleSaveInitialProfile}
         />
       ) : (
-        /* Authenticated Responsive Split-Pane WhatsNew Workspace */
+        /* Authenticated Responsive Split-Pane WhatsApp Workspace */
         <div className="relative z-10 w-full h-full max-w-[1440px] mx-auto p-0 md:p-3.5 lg:p-5 flex flex-col md:flex-row gap-0 md:gap-4 overflow-hidden">
           <Sidebar
             mobileRightView={mobileRightView}
@@ -1135,6 +1666,8 @@ export default function App() {
                 activeContact={activeContact}
                 activeTheme={activeTheme}
                 onSelectTheme={handleSelectTheme}
+                isOnline={isOnline}
+                pendingQueueCount={pendingQueue.length}
                 isLoadingMessages={isLoadingMessages}
                 isSendingMessage={isSendingMessage}
                 onSendMessage={handleSendMessage}
@@ -1192,6 +1725,14 @@ export default function App() {
                   setMobileRightView(privacyReturnMode === 'STATUS_CREATE' ? 'STATUS_CREATE' : null);
                 }}
                 onSave={() => {
+                  if (statusPrivacy === 'hanya_terpilih' && selectedAudienceIds.length === 0) {
+                    showToast('Pilih minimal 1 kontak untuk privasi "Hanya bagikan dengan..."');
+                    return;
+                  }
+                  if (statusPrivacy === 'kecuali_beberapa' && selectedAudienceIds.length === 0) {
+                    showToast('Pilih minimal 1 kontak yang dikecualikan atau pilih "Kontak saya"');
+                    return;
+                  }
                   showToast('Pengaturan privasi disimpan');
                   setRightPaneMode(privacyReturnMode);
                   setMobileRightView(privacyReturnMode === 'STATUS_CREATE' ? 'STATUS_CREATE' : null);
@@ -1204,18 +1745,8 @@ export default function App() {
               currentViewedStory={currentViewedStory}
               showViewersDrawer={showViewersDrawer}
               setShowViewersDrawer={setShowViewersDrawer}
-              onPrev={() =>
-                setViewingStoryDeck((d) => ({
-                  ...d,
-                  index: (d.index - 1 + d.items.length) % d.items.length,
-                }))
-              }
-              onNext={() =>
-                setViewingStoryDeck((d) => ({
-                  ...d,
-                  index: (d.index + 1) % d.items.length,
-                }))
-              }
+              onPrev={() => navigateStoryDeck(-1)}
+              onNext={() => navigateStoryDeck(1)}
               onDelete={handleDeleteCurrentMyStatus}
               onClose={closeStoryViewer}
             />
@@ -1237,16 +1768,21 @@ export default function App() {
         displayUserName={displayUserName}
         hasProfilePhoto={hasProfilePhoto}
         profilePhotoPreview={profilePhotoPreview}
+        onProfilePhotoPick={handleProfilePhotoPick}
+        onRemoveProfilePhoto={handleRemoveProfilePhoto}
         phoneDisplay={authUser?.no_telepon || pendingPhone}
         settingsProfileName={settingsProfileName}
         setSettingsProfileName={setSettingsProfileName}
+        settingsProfileAbout={settingsProfileAbout}
+        setSettingsProfileAbout={setSettingsProfileAbout}
         isSavingProfile={isSavingProfile}
         onSaveProfile={handleUpdateSettingsProfile}
         activeThemeId={activeTheme.id}
         onSelectTheme={handleSelectTheme}
-        registeredAccounts={registeredAccounts}
-        authUser={authUser}
-        onSwitchAccount={handleSwitchAccount}
+        pushStatus={pushStatus}
+        isTogglingPush={isTogglingPush}
+        onTogglePush={handleTogglePush}
+        onTestPush={handleTestPush}
         onLogout={handleLogout}
       />
     </div>

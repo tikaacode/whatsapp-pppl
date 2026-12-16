@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -36,6 +36,8 @@ export const AuthFlow = memo(function AuthFlow({
   otpDigits,
   otpRefs,
   otpTimerLabel,
+  otpBlockedSeconds = 0,
+  otpBlockedLabel = '00:00',
   isSubmittingAuth,
   onRequestOtp,
   onOtpInput,
@@ -46,12 +48,22 @@ export const AuthFlow = memo(function AuthFlow({
   hasProfilePhoto,
   setHasProfilePhoto,
   profilePhotoPreview,
-  setProfilePhotoPreview,
   onProfilePhotoPick,
+  onRemoveProfilePhoto,
   profileName,
   setProfileName,
   onSaveInitialProfile,
 }) {
+  useEffect(() => {
+    if (authStep === 'OTP') {
+      const id = setTimeout(() => {
+        otpRefs.current[0]?.focus();
+      }, 60);
+      return () => clearTimeout(id);
+    }
+    return undefined;
+  }, [authStep, otpRefs]);
+
   return (
     <div className="relative z-10 h-full w-full flex flex-col overflow-hidden">
       <AmbientY2KCharms variant="auth" />
@@ -98,7 +110,7 @@ export const AuthFlow = memo(function AuthFlow({
       <div className="flex-1 w-full flex flex-col items-center justify-center px-4 py-6 overflow-y-auto no-scrollbar gap-6">
         {/* Hero Wordmark with Orbital Ring */}
         <div className="text-center flex flex-col items-center">
-          <RetroWordmark text="WhatsNew" orbit />
+          <RetroWordmark text="WhatsApp" orbit />
           <p className="text-[13px] font-bold text-[#111300] mt-3 max-w-md leading-relaxed">
             Verifikasi nomor telepon Anda untuk mulai chat real-time &amp; berbagi status 24 jam.
           </p>
@@ -247,6 +259,16 @@ export const AuthFlow = memo(function AuthFlow({
                 </button>
               </p>
 
+              {otpBlockedSeconds > 0 && (
+                <div className="rounded-xl border-[1.5px] border-rose-600 bg-rose-50 px-3.5 py-2.5 text-[11px] font-bold text-rose-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Terlalu banyak percobaan OTP gagal (5x). Nomor diblokir sementara — coba lagi dalam{' '}
+                    <strong className="tabular-nums">{otpBlockedLabel}</strong>.
+                  </span>
+                </div>
+              )}
+
               <div className="grid grid-cols-6 gap-2">
                 {otpDigits.map((digit, idx) => (
                   <input
@@ -261,12 +283,13 @@ export const AuthFlow = memo(function AuthFlow({
                     pattern="[0-9]*"
                     autoComplete={idx === 0 ? 'one-time-code' : 'off'}
                     maxLength={1}
+                    disabled={otpBlockedSeconds > 0}
                     value={digit}
                     onChange={(e) => onOtpInput(idx, e.target.value)}
                     onKeyDown={(e) => onOtpKeyDown(e, idx)}
                     onPaste={(e) => onOtpPaste(e, idx)}
                     aria-label={`Digit OTP ${idx + 1}`}
-                    className={`y2k-input h-12 rounded-2xl text-center text-lg font-extrabold transition-all ${
+                    className={`y2k-input h-12 rounded-2xl text-center text-lg font-extrabold transition-all disabled:opacity-50 ${
                       digit
                         ? 'bg-[var(--y2k-gloss-2)] shadow-[0_2px_0_#111300] -translate-y-0.5'
                         : 'bg-[var(--y2k-paper-tint)]'
@@ -278,13 +301,24 @@ export const AuthFlow = memo(function AuthFlow({
               <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--y2k-ink-muted)] px-1">
                 <span className="flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-[#111300]" />
-                  Kirim ulang dalam <strong className="text-[#111300] tabular-nums">{otpTimerLabel}</strong>
+                  {otpBlockedSeconds > 0 ? (
+                    <>
+                      Diblokir <strong className="text-rose-700 tabular-nums">{otpBlockedLabel}</strong>
+                    </>
+                  ) : (
+                    <>
+                      Kirim ulang dalam <strong className="text-[#111300] tabular-nums">{otpTimerLabel}</strong>
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"
+                  disabled={isSubmittingAuth || otpBlockedSeconds > 0 || otpTimerLabel !== '00:00'}
                   onClick={() => onRequestOtp(true)}
-                  className={`text-[#111300] font-extrabold underline underline-offset-2 cursor-pointer transition-opacity ${
-                    otpTimerLabel !== '00:00' ? 'opacity-55 hover:opacity-100' : 'opacity-100'
+                  className={`text-[#111300] font-extrabold underline underline-offset-2 transition-opacity ${
+                    otpBlockedSeconds > 0 || otpTimerLabel !== '00:00' || isSubmittingAuth
+                      ? 'opacity-45 cursor-not-allowed'
+                      : 'opacity-100 cursor-pointer'
                   }`}
                 >
                   Kirim ulang
@@ -293,11 +327,15 @@ export const AuthFlow = memo(function AuthFlow({
 
               <RetroPillButton
                 serif
-                disabled={isSubmittingAuth}
+                disabled={isSubmittingAuth || otpBlockedSeconds > 0}
                 onClick={onVerifyOtp}
                 className="w-full py-3 y2k-glint-auto"
               >
-                {isSubmittingAuth ? 'Memverifikasi...' : 'Verifikasi'}
+                {otpBlockedSeconds > 0
+                  ? `Diblokir (${otpBlockedLabel})`
+                  : isSubmittingAuth
+                  ? 'Memverifikasi...'
+                  : 'Verifikasi'}
               </RetroPillButton>
             </div>
           )}
@@ -305,7 +343,7 @@ export const AuthFlow = memo(function AuthFlow({
           {authStep === 'PROFILE' && (
             <div key="auth-profile" className="space-y-4 y2k-sticker-pop">
               <p className="text-xs font-medium leading-relaxed text-[var(--y2k-ink-soft)] text-center">
-                Lengkapi nama tampilan dan foto profil (opsional) untuk akun WhatsNew Anda.
+                Lengkapi nama tampilan dan foto profil (opsional) untuk akun WhatsApp Anda.
               </p>
 
               <div className="flex flex-col items-center">
@@ -343,8 +381,7 @@ export const AuthFlow = memo(function AuthFlow({
                   type="button"
                   onClick={() => {
                     if (hasProfilePhoto) {
-                      setHasProfilePhoto(false);
-                      setProfilePhotoPreview('');
+                      onRemoveProfilePhoto();
                     } else {
                       profileFileRef.current?.click();
                     }
@@ -365,8 +402,15 @@ export const AuthFlow = memo(function AuthFlow({
                   name="profile_name"
                   type="text"
                   maxLength={50}
+                  autoFocus
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      onSaveInitialProfile();
+                    }
+                  }}
                   placeholder="Masukkan nama Anda"
                   className="w-full y2k-input rounded-2xl px-4 py-3 text-sm font-bold"
                 />

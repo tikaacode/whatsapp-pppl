@@ -1,6 +1,6 @@
 <?php
 /**
- * WhatsNew (PPPL) - Entry Point (React + Tailwind CSS v4 + Y2K Glossy Neo-Retro UI)
+ * WhatsApp (PPPL) - Entry Point (React + Tailwind CSS v4 + Y2K Glossy Neo-Retro UI)
  * Frontend bundle pre-compiled ke assets/app/app.js dan assets/app/app.css
  * agar berjalan langsung di Apache/XAMPP/Laragon tanpa memerlukan Node.js.
  */
@@ -16,7 +16,9 @@ $appJsVersion  = @filemtime($appJsPath) ?: time();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>WhatsNew</title>
+    <meta name="theme-color" content="#FEFE00">
+    <title>WhatsApp</title>
+    <link rel="manifest" href="manifest.json">
     <link
         rel="icon"
         type="image/svg+xml"
@@ -34,7 +36,7 @@ $appJsVersion  = @filemtime($appJsPath) ?: time();
     <div id="root" class="h-full w-full"></div>
     <noscript>
         <div style="padding: 2rem; text-align: center; font-family: sans-serif;">
-            Aplikasi WhatsNew memerlukan JavaScript aktif di browser Anda.
+            Aplikasi WhatsApp memerlukan JavaScript aktif di browser Anda.
         </div>
     </noscript>
     <script type="module" src="assets/app/app.js?v=<?= htmlspecialchars((string)$appJsVersion, ENT_QUOTES, 'UTF-8') ?>"></script>

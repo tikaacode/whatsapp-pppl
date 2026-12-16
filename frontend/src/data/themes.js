@@ -1,5 +1,5 @@
 /**
- * Y2K Glossy Neo-Retro theme presets for WhatsNew.
+ * Y2K Glossy Neo-Retro theme presets for WhatsApp (PPPL).
  * Default "acid-yellow" fuses ui-references/new-ui-1.jpg (Phoning Chat)
  * and ui-references/new-ui-2.jpg (Periwinkle Sky Hub).
  */

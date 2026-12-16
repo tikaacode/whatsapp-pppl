@@ -68,7 +68,7 @@ export const Sidebar = memo(function Sidebar({
             size="md"
           />
           <div className="min-w-0">
-            <RetroWordmark text="WhatsNew" size="md" />
+            <RetroWordmark text="WhatsApp" size="md" />
             <div className="text-[11px] font-bold text-[#111300] flex items-center gap-1.5 mt-0.5 max-w-[180px]">
               <span className="y2k-online-dot" aria-hidden="true" />
               <span className="truncate">{displayUserName} · Online</span>
@@ -168,6 +168,8 @@ export const Sidebar = memo(function Sidebar({
                     <RetroAvatar
                       initials={chat.initials}
                       seed={chat.contactId || chat.name}
+                      photoUrl={chat.photoUrl}
+                      alt={chat.name}
                       size="md"
                     />
 
@@ -284,22 +286,28 @@ export const Sidebar = memo(function Sidebar({
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] px-1">
                   Pembaruan Terbaru
                 </p>
-                {recentStories.map((story) => (
+                {recentStories.map((group) => (
                   <button
-                    key={story.id}
+                    key={group.userId}
                     type="button"
-                    onClick={() => onOpenStory(story.id)}
+                    onClick={() => onOpenStory(group.userId)}
                     className="w-full p-3 flex items-center gap-3 text-left cursor-pointer y2k-list-row"
                   >
                     <div className="y2k-status-ring shrink-0">
-                      <RetroAvatar initials={story.initials} seed={story.name} size="md" />
+                      <RetroAvatar
+                        initials={group.initials}
+                        seed={group.userId || group.name}
+                        photoUrl={group.photoUrl}
+                        alt={group.name}
+                        size="md"
+                      />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="text-[13.5px] font-bold text-[#111300] truncate">
-                        {story.name}
+                        {group.name}
                       </h4>
-                      <p className="text-[11.5px] font-medium text-[var(--y2k-ink-soft)] mt-0.5">
-                        {story.time}
+                      <p className="text-[11.5px] font-medium text-[var(--y2k-ink-soft)] mt-0.5 truncate">
+                        {group.count > 1 ? `${group.time} · ${group.count} status` : group.time}
                       </p>
                     </div>
                   </button>
@@ -312,22 +320,28 @@ export const Sidebar = memo(function Sidebar({
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-muted)] px-1">
                   Sudah Dilihat
                 </p>
-                {viewedStories.map((story) => (
+                {viewedStories.map((group) => (
                   <button
-                    key={story.id}
+                    key={group.userId}
                     type="button"
-                    onClick={() => onOpenStory(story.id)}
+                    onClick={() => onOpenStory(group.userId)}
                     className="w-full p-3 flex items-center gap-3 text-left cursor-pointer y2k-list-row"
                   >
                     <div className="y2k-status-ring-seen shrink-0">
-                      <RetroAvatar initials={story.initials} seed={story.name} size="md" />
+                      <RetroAvatar
+                        initials={group.initials}
+                        seed={group.userId || group.name}
+                        photoUrl={group.photoUrl}
+                        alt={group.name}
+                        size="md"
+                      />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="text-[13.5px] font-bold text-[#111300] truncate">
-                        {story.name}
+                        {group.name}
                       </h4>
-                      <p className="text-[11.5px] font-medium text-[var(--y2k-ink-muted)] mt-0.5">
-                        {story.time}
+                      <p className="text-[11.5px] font-medium text-[var(--y2k-ink-muted)] mt-0.5 truncate">
+                        {group.count > 1 ? `${group.time} · ${group.count} status` : group.time}
                       </p>
                     </div>
                   </button>

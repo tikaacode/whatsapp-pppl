@@ -1,0 +1,40 @@
+# WhatsApp (PPPL) - Apache / LiteSpeed REST Routing & Security Rules
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Blokir akses HTTP langsung ke kelas internal, cron CLI, dan konfigurasi sensitif
+    RewriteRule ^api/(services|controllers)/ - [F,L]
+    RewriteRule ^api/cron_cleanup\.php$ - [F,L]
+    RewriteRule ^config/ - [F,L]
+
+    # Konvensi URL REST API sesuai SDD (Bagian 1.4 & Bagian 2)
+    RewriteRule ^api/auth/otp/request/?$ api/auth.php?action=send_otp [QSA,L]
+    RewriteRule ^api/auth/otp/verify/?$ api/auth.php?action=verify_otp [QSA,L]
+    RewriteRule ^api/auth/me/?$ api/auth.php?action=me [QSA,L]
+    RewriteRule ^api/auth/logout/?$ api/auth.php?action=logout [QSA,L]
+    RewriteRule ^api/auth/profile/?$ api/auth.php?action=update_profile [QSA,L]
+
+    RewriteRule ^api/contacts/conversation/?$ api/contacts.php?action=start_conversation [QSA,L]
+    RewriteRule ^api/contacts/?$ api/contacts.php?action=list [QSA,L]
+
+    RewriteRule ^api/messages/send/?$ api/messages.php?action=send [QSA,L]
+    RewriteRule ^api/messages/?$ api/messages.php?action=list [QSA,L]
+
+    RewriteRule ^api/status/feed/?$ api/status.php?action=feed [QSA,L]
+    RewriteRule ^api/status/create/?$ api/status.php?action=create [QSA,L]
+    RewriteRule ^api/status/view/?$ api/status.php?action=view [QSA,L]
+    RewriteRule ^api/status/viewers/?$ api/status.php?action=viewers [QSA,L]
+    RewriteRule ^api/status/delete/?$ api/status.php?action=delete [QSA,L]
+    RewriteRule ^api/status/kontak/?$ api/status.php?action=contacts [QSA,L]
+
+    RewriteRule ^api/keys/register/?$ api/keys.php?action=register [QSA,L]
+    RewriteRule ^api/keys/bundle/?$ api/keys.php?action=bundle [QSA,L]
+
+    RewriteRule ^api/notifications/vapid-key/?$ api/notifications.php?action=vapid_public_key [QSA,L]
+    RewriteRule ^api/notifications/subscribe/?$ api/notifications.php?action=subscribe [QSA,L]
+    RewriteRule ^api/notifications/unsubscribe/?$ api/notifications.php?action=unsubscribe [QSA,L]
+    RewriteRule ^api/notifications/test/?$ api/notifications.php?action=test [QSA,L]
+</IfModule>
