@@ -10,6 +10,7 @@ import {
 } from './data/mockData';
 import { DEFAULT_Y2K_THEME_ID, Y2K_THEMES, getY2KTheme } from './data/themes';
 import {
+  addContactApi,
   checkSession,
   createStatusApi,
   deleteStatusApi,
@@ -73,20 +74,24 @@ function loadSavedThemeId() {
 }
 
 function normalizeBackendContact(c, existingMessages = []) {
-  const name = c.name || c.profile_name || 'Kontak';
+  const isSavedContact = c.is_saved_contact !== undefined ? Boolean(c.is_saved_contact) : true;
+  const phone = c.phone || '';
+  const name = isSavedContact ? (c.name || phone || 'Kontak') : (phone || c.name || 'Nomor Tidak Dikenal');
   const last = c.last_message || null;
   return {
     id: String(c.contact_id),
     contactId: Number(c.contact_id),
+    isSavedContact,
+    profileName: c.profile_name || '',
     conversationId:
       c.conversation_id !== null && c.conversation_id !== undefined
         ? Number(c.conversation_id)
         : null,
     name,
-    phone: c.phone || '',
+    phone,
     about: c.about || '',
     photoUrl: c.avatar || c.foto_profil || '',
-    initials: getInitials(name),
+    initials: isSavedContact ? getInitials(name) : '#',
     statusText: formatLastSeen(c.last_seen),
     time: last ? last.time : '',
     lastMessageText: last ? last.text : '',
@@ -1073,6 +1078,36 @@ export default function App() {
     setMobileRightView(null);
   }, []);
 
+  const handleAddContact = useCallback(
+    async (phone, namaKontak, { openAfterSave = true } = {}) => {
+      try {
+        const res = await addContactApi(phone, namaKontak);
+        const saved = res.data;
+        showToast(res.message || 'Kontak berhasil disimpan');
+        await loadWorkspaceData();
+
+        if (saved && saved.contact_id) {
+          const contactKey = String(saved.contact_id);
+          if (openAfterSave) {
+            setShowNewChatModal(false);
+            setViewingStoryDeck(null);
+            setActiveTab('CHAT');
+            setRightPaneMode('CHAT');
+            setMobileRightView('CHAT');
+            setActiveChatId(contactKey);
+            const normalized = normalizeBackendContact(saved, []);
+            await loadMessagesForContact(normalized, true);
+          }
+        }
+        return true;
+      } catch (err) {
+        showToast(err.message || 'Gagal menambahkan kontak');
+        throw err;
+      }
+    },
+    [loadWorkspaceData, loadMessagesForContact, showToast]
+  );
+
   // Flush antrean pesan offline saat koneksi internet kembali online (ACT-002)
   const flushOfflineQueue = useCallback(async () => {
     const uid = authUserIdRef.current;
@@ -1674,6 +1709,7 @@ export default function App() {
                 onMobileBack={() => setMobileRightView(null)}
                 onCloseChat={handleCloseChat}
                 onOpenNewChat={() => setShowNewChatModal(true)}
+                onSaveContact={handleAddContact}
               />
             )}
 
@@ -1759,6 +1795,7 @@ export default function App() {
         contacts={contacts}
         onClose={() => setShowNewChatModal(false)}
         onSelectContact={openChat}
+        onAddContact={handleAddContact}
       />
 
       <SettingsModal

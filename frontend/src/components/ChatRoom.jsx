@@ -9,6 +9,7 @@ import {
   Palette,
   Phone,
   User,
+  UserPlus,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -126,12 +127,16 @@ export const ChatRoom = memo(function ChatRoom({
   onMobileBack,
   onCloseChat,
   onOpenNewChat,
+  onSaveContact,
 }) {
   const scrollRef = useRef(null);
   const menuRef = useRef(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(false);
+  const [showSaveContactForm, setShowSaveContactForm] = useState(false);
+  const [saveContactName, setSaveContactName] = useState('');
+  const [isSavingContact, setIsSavingContact] = useState(false);
 
   useEffect(() => {
     if (!isLoadingMessages) {
@@ -160,7 +165,25 @@ export const ChatRoom = memo(function ChatRoom({
     scrollToBottom(false);
     setShowScrollDown(false);
     setShowChatMenu(false);
+    setShowSaveContactForm(false);
+    setSaveContactName('');
   }, [activeContact?.id, activeContact?.messages?.length, scrollToBottom]);
+
+  const handleSaveUnknownContact = async (e) => {
+    e.preventDefault();
+    const trimmed = saveContactName.trim();
+    if (!trimmed || !activeContact?.phone || !onSaveContact) return;
+    setIsSavingContact(true);
+    try {
+      const ok = await onSaveContact(activeContact.phone, trimmed, { openAfterSave: false });
+      if (ok) {
+        setShowSaveContactForm(false);
+        setSaveContactName('');
+      }
+    } finally {
+      setIsSavingContact(false);
+    }
+  };
 
   useEffect(() => {
     if (!showChatMenu) return undefined;
@@ -323,6 +346,11 @@ export const ChatRoom = memo(function ChatRoom({
                   <Phone className="w-3 h-3 text-[var(--y2k-ink-soft)] shrink-0" />
                   <span className="truncate">{activeContact.phone || 'Nomor tidak tersedia'}</span>
                 </div>
+                {!activeContact.isSavedContact && activeContact.profileName && (
+                  <div className="text-[11px] font-semibold text-[var(--y2k-ink-muted)] pl-5 truncate">
+                    ~{activeContact.profileName}
+                  </div>
+                )}
                 {activeContact.about && (
                   <div className="flex items-start gap-2 text-[11px] font-medium text-[var(--y2k-ink-soft)] pl-5 leading-snug">
                     <Info className="w-3 h-3 text-[var(--y2k-ink-muted)] shrink-0 mt-0.5" />
@@ -393,6 +421,58 @@ export const ChatRoom = memo(function ChatRoom({
             </span>
           </div>
         </div>
+
+        {!activeContact.isSavedContact && onSaveContact && (
+          <div className="flex justify-center">
+            <div className="y2k-panel rounded-2xl px-3.5 py-2.5 bg-white max-w-md w-full space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold text-[var(--y2k-ink-soft)]">
+                  Pengirim ini belum tersimpan di kontak Anda.
+                </span>
+                {!showSaveContactForm && (
+                  <RetroPillButton
+                    onClick={() => {
+                      setSaveContactName(activeContact.profileName || '');
+                      setShowSaveContactForm(true);
+                    }}
+                    className="px-3 py-1 text-[11px]"
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    <span>Simpan Kontak</span>
+                  </RetroPillButton>
+                )}
+              </div>
+              {showSaveContactForm && (
+                <form onSubmit={handleSaveUnknownContact} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    maxLength={100}
+                    autoFocus
+                    value={saveContactName}
+                    onChange={(e) => setSaveContactName(e.target.value)}
+                    placeholder="Nama kontak pilihan Anda..."
+                    className="flex-1 y2k-input px-3 py-1.5 rounded-xl text-xs font-semibold"
+                  />
+                  <RetroPillButton
+                    type="submit"
+                    disabled={isSavingContact || !saveContactName.trim()}
+                    className="px-3 py-1.5 text-[11px]"
+                  >
+                    {isSavingContact ? '...' : 'Simpan'}
+                  </RetroPillButton>
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveContactForm(false)}
+                    aria-label="Batal"
+                    className="p-1 text-[var(--y2k-ink-muted)] hover:text-[#111300] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
 
         {(!isOnline || pendingQueueCount > 0) && (
           <div className="flex justify-center">

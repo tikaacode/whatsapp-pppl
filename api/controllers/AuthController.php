@@ -113,29 +113,7 @@ class AuthController
                 ]);
 
                 $newId = (int)$pdo->lastInsertId();
-
-                // 1. Tambahkan seluruh pengguna lama ke buku kontak pengguna baru
-                $seedOutgoing = $pdo->prepare('
-                    INSERT IGNORE INTO tbl_kontak (id_pemilik, id_pengguna_kontak, nama_kontak, created_at)
-                    SELECT :owner_id, id_pengguna, nama_profil, NOW()
-                    FROM tbl_pengguna
-                    WHERE id_pengguna <> :self_id
-                ');
-                $seedOutgoing->execute([':owner_id' => $newId, ':self_id' => $newId]);
-
-                // 2. Tambahkan pengguna baru ke buku kontak pengguna lama agar chat dua arah langsung muncul
-                $seedIncoming = $pdo->prepare('
-                    INSERT IGNORE INTO tbl_kontak (id_pemilik, id_pengguna_kontak, nama_kontak, created_at)
-                    SELECT id_pengguna, :new_contact_id, :new_contact_name, NOW()
-                    FROM tbl_pengguna
-                    WHERE id_pengguna <> :self_id
-                ');
-                $seedIncoming->execute([
-                    ':new_contact_id'   => $newId,
-                    ':new_contact_name' => $namaBaru,
-                    ':self_id'          => $newId,
-                ]);
-
+                // Pengguna baru mulai dengan buku kontak kosong (logika WhatsApp resmi: harus tambah kontak)
                 $pdo->commit();
             } catch (Throwable $txErr) {
                 if ($pdo->inTransaction()) {
@@ -284,11 +262,12 @@ class AuthController
             $_SESSION['user_avatar'] = $newPhotoPath;
         }
 
-        $syncContacts = $pdo->prepare('
+        // Pertahankan nama kontak pilihan masing-masing pemilik; hanya sinkronkan jika masih default
+        $syncContacts = $pdo->prepare("
             UPDATE tbl_kontak
             SET nama_kontak = :nama
-            WHERE id_pengguna_kontak = :id
-        ');
+            WHERE id_pengguna_kontak = :id AND nama_kontak LIKE 'Pengguna Baru (%)'
+        ");
         $syncContacts->execute([
             ':nama' => $namaProfil,
             ':id'   => $userId,

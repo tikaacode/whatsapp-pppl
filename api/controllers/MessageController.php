@@ -6,6 +6,7 @@
  */
 
 require_once dirname(__DIR__) . '/services/SessionService.php';
+require_once dirname(__DIR__) . '/services/OTPService.php';
 require_once dirname(__DIR__) . '/services/EncryptionService.php';
 require_once dirname(__DIR__) . '/services/NotificationService.php';
 
@@ -129,7 +130,8 @@ class MessageController
         $stmt = $pdo->prepare("
             SELECT
                 k.id_kontak,
-                COALESCE(NULLIF(p.nama_profil, ''), k.nama_kontak) AS display_name,
+                k.nama_kontak,
+                COALESCE(NULLIF(k.nama_kontak, ''), p.no_telepon)  AS display_name,
                 p.id_pengguna                                      AS contact_user_id,
                 p.no_telepon,
                 p.nama_profil,
@@ -202,23 +204,109 @@ class MessageController
                 ];
             }
 
+            $isSavedContact = ($row['id_kontak'] !== null);
             $contacts[] = [
-                'id_kontak'       => $row['id_kontak'] !== null ? (int)$row['id_kontak'] : null,
-                'contact_id'      => (int)$row['contact_user_id'],
-                'name'            => $row['display_name'],
-                'profile_name'    => $row['nama_profil'],
-                'phone'           => $row['no_telepon'],
-                'avatar'          => $row['foto_profil'],
-                'about'           => $row['about'],
-                'last_seen'       => $row['last_seen'],
-                'conversation_id' => $row['id_percakapan'] !== null ? (int)$row['id_percakapan'] : null,
-                'last_message'    => $lastMessage,
-                'unread_count'    => (int)$row['unread_count'],
+                'id_kontak'        => $isSavedContact ? (int)$row['id_kontak'] : null,
+                'is_saved_contact' => $isSavedContact,
+                'contact_id'       => (int)$row['contact_user_id'],
+                'name'             => $isSavedContact
+                    ? ((string)$row['nama_kontak'] !== '' ? $row['nama_kontak'] : $row['no_telepon'])
+                    : $row['no_telepon'],
+                'profile_name'     => $row['nama_profil'],
+                'phone'            => $row['no_telepon'],
+                'avatar'           => $row['foto_profil'],
+                'about'            => $row['about'],
+                'last_seen'        => $row['last_seen'],
+                'conversation_id'  => $row['id_percakapan'] !== null ? (int)$row['id_percakapan'] : null,
+                'last_message'     => $lastMessage,
+                'unread_count'     => (int)$row['unread_count'],
             ];
         }
 
         SessionService::touchLastSeen($pdo, $userId);
         SessionService::jsonResponse(['success' => true, 'data' => $contacts]);
+    }
+
+    /**
+     * POST api/contacts.php?action=add
+     * Menambahkan atau memperbarui nama kontak di buku kontak pemilik (1 arah, sesuai WhatsApp resmi).
+     */
+    public static function addContact(int $userId, array $input): void
+    {
+        SessionService::requirePostMethod('Gunakan metode POST untuk menambahkan kontak.');
+        $pdo = SessionService::getDb();
+
+        $rawPhone = (string)($input['phone'] ?? $input['no_telepon'] ?? '');
+        $phone = OTPService::normalizePhone($rawPhone);
+        $contactName = trim((string)($input['nama_kontak'] ?? $input['name'] ?? ''));
+
+        if (!OTPService::isValidPhone($phone)) {
+            SessionService::jsonResponse([
+                'success' => false,
+                'message' => 'Nomor telepon tidak valid. Masukkan nomor telepon yang benar (8-20 digit).',
+            ], 400);
+        }
+
+        if ($contactName === '' || mb_strlen($contactName) > 100) {
+            SessionService::jsonResponse([
+                'success' => false,
+                'message' => 'Nama kontak wajib diisi (maksimal 100 karakter).',
+            ], 400);
+        }
+
+        $stmtTarget = $pdo->prepare('
+            SELECT id_pengguna, no_telepon, nama_profil, foto_profil, about, last_seen
+            FROM tbl_pengguna
+            WHERE no_telepon = :phone
+            LIMIT 1
+        ');
+        $stmtTarget->execute([':phone' => $phone]);
+        $target = $stmtTarget->fetch(PDO::FETCH_ASSOC);
+
+        if (!$target) {
+            SessionService::jsonResponse([
+                'success' => false,
+                'message' => 'Nomor ' . $phone . ' belum terdaftar di WhatsApp.',
+            ], 404);
+        }
+
+        $targetId = (int)$target['id_pengguna'];
+        if ($targetId === $userId) {
+            SessionService::jsonResponse([
+                'success' => false,
+                'message' => 'Anda tidak dapat menambahkan nomor Anda sendiri sebagai kontak.',
+            ], 400);
+        }
+
+        $stmtSave = $pdo->prepare('
+            INSERT INTO tbl_kontak (id_pemilik, id_pengguna_kontak, nama_kontak, created_at)
+            VALUES (:owner, :target, :nama, NOW())
+            ON DUPLICATE KEY UPDATE nama_kontak = VALUES(nama_kontak)
+        ');
+        $stmtSave->execute([
+            ':owner'  => $userId,
+            ':target' => $targetId,
+            ':nama'   => $contactName,
+        ]);
+
+        $conversationId = self::findConversation($pdo, $userId, $targetId);
+        SessionService::touchLastSeen($pdo, $userId);
+
+        SessionService::jsonResponse([
+            'success' => true,
+            'message' => 'Kontak "' . $contactName . '" berhasil disimpan.',
+            'data'    => [
+                'contact_id'       => $targetId,
+                'is_saved_contact' => true,
+                'name'             => $contactName,
+                'profile_name'     => $target['nama_profil'],
+                'phone'            => $target['no_telepon'],
+                'avatar'           => $target['foto_profil'],
+                'about'            => $target['about'],
+                'last_seen'        => $target['last_seen'],
+                'conversation_id'  => $conversationId,
+            ],
+        ], 201);
     }
 
     public static function startConversation(int $userId, array $input): void
@@ -311,17 +399,27 @@ class MessageController
         $stmtGet->execute([':id' => $newId]);
         $row = $stmtGet->fetch(PDO::FETCH_ASSOC);
 
-        // Kirim Web Push Notification ke penerima (tetap muncul meski tab ditutup total)
+        // Kirim Web Push Notification ke penerima (tampilkan nama kontak jika tersimpan, atau nomor telepon jika asing)
         $recipientId = self::findConversationPeer($pdo, $conversationId, $userId);
         if ($recipientId) {
-            $senderName = (string)($_SESSION['user_name'] ?? 'WhatsApp');
+            $stmtLabel = $pdo->prepare('
+                SELECT nama_kontak FROM tbl_kontak
+                WHERE id_pemilik = :rec AND id_pengguna_kontak = :snd
+                LIMIT 1
+            ');
+            $stmtLabel->execute([':rec' => $recipientId, ':snd' => $userId]);
+            $savedName = $stmtLabel->fetchColumn();
+            $senderTitle = ($savedName !== false && trim((string)$savedName) !== '')
+                ? (string)$savedName
+                : (string)($_SESSION['user_phone'] ?? 'WhatsApp');
+
             $isClientE2ee = str_starts_with($text, 'E2EE1:');
             $pushBody = $isClientE2ee
                 ? 'Pesan terenkripsi end-to-end baru'
                 : mb_substr($text, 0, 120);
 
             NotificationService::sendPushToUser($pdo, $recipientId, [
-                'title'          => $senderName,
+                'title'          => $senderTitle,
                 'body'           => $pushBody,
                 'senderId'       => $userId,
                 'conversationId' => $conversationId,

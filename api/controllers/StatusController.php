@@ -18,11 +18,17 @@ class StatusController
             return true;
         }
 
+        // Status 24 jam hanya dapat dilihat jika keduanya saling menyimpan kontak (mutual contact)
         $stmtContact = $pdo->prepare('
-            SELECT 1 FROM tbl_kontak
-            WHERE (id_pemilik = :o1 AND id_pengguna_kontak = :v1)
-               OR (id_pemilik = :v2 AND id_pengguna_kontak = :o2)
-            LIMIT 1
+            SELECT
+                EXISTS (
+                    SELECT 1 FROM tbl_kontak
+                    WHERE id_pemilik = :o1 AND id_pengguna_kontak = :v1
+                )
+                AND EXISTS (
+                    SELECT 1 FROM tbl_kontak
+                    WHERE id_pemilik = :v2 AND id_pengguna_kontak = :o2
+                ) AS is_mutual
         ');
         $stmtContact->execute([
             ':o1' => $ownerId,
@@ -30,7 +36,7 @@ class StatusController
             ':v2' => $viewerId,
             ':o2' => $ownerId,
         ]);
-        if (!$stmtContact->fetchColumn()) {
+        if (!(int)$stmtContact->fetchColumn()) {
             return false;
         }
 
@@ -348,7 +354,7 @@ class StatusController
                       SELECT 1 FROM tbl_kontak c1
                       WHERE c1.id_pemilik = s.id_pengguna AND c1.id_pengguna_kontak = :user_id_c1
                   )
-                  OR EXISTS (
+                  AND EXISTS (
                       SELECT 1 FROM tbl_kontak c2
                       WHERE c2.id_pemilik = :user_id_c2 AND c2.id_pengguna_kontak = s.id_pengguna
                   )
@@ -392,7 +398,7 @@ class StatusController
             $statusItem = [
                 'id_status'     => (int)$row['id_status'],
                 'id_pengguna'   => (int)$row['id_pengguna'],
-                'nama_pengguna' => $row['nama_profil'] ?: $row['nama_kontak'],
+                'nama_pengguna' => $row['nama_kontak'] ?: $row['nama_profil'],
                 'nama_asli'     => $row['nama_profil'],
                 'foto_profil'   => $row['foto_profil'],
                 'jenis_status'  => $row['jenis_status'],
@@ -571,7 +577,7 @@ class StatusController
         $pdo = SessionService::getDb();
         $stmtContacts = $pdo->prepare('
             SELECT k.id_kontak, k.id_pengguna_kontak,
-                   COALESCE(NULLIF(p.nama_profil, \'\'), k.nama_kontak) AS nama_kontak,
+                   COALESCE(NULLIF(k.nama_kontak, \'\'), p.nama_profil) AS nama_kontak,
                    p.nama_profil, p.foto_profil, p.no_telepon
             FROM tbl_kontak k
             JOIN tbl_pengguna p ON p.id_pengguna = k.id_pengguna_kontak

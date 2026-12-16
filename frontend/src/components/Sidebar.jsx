@@ -136,8 +136,10 @@ export const Sidebar = memo(function Sidebar({
                 ))}
               </div>
             ) : filteredContacts.length === 0 ? (
-              <div className="text-center py-10 text-xs font-semibold text-[var(--y2k-ink-muted)]">
-                {searchQuery ? 'Tidak ada percakapan yang cocok.' : 'Belum ada kontak tersedia.'}
+              <div className="text-center py-10 px-4 text-xs font-semibold text-[var(--y2k-ink-muted)]">
+                {searchQuery
+                  ? 'Tidak ada percakapan yang cocok.'
+                  : 'Belum ada kontak atau obrolan. Ketuk tombol + di bawah untuk menambah kontak.'}
               </div>
             ) : (
               filteredContacts.map((chat) => {

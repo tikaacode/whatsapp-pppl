@@ -17,6 +17,7 @@ Options -Indexes
     RewriteRule ^api/auth/logout/?$ api/auth.php?action=logout [QSA,L]
     RewriteRule ^api/auth/profile/?$ api/auth.php?action=update_profile [QSA,L]
 
+    RewriteRule ^api/contacts/add/?$ api/contacts.php?action=add [QSA,L]
     RewriteRule ^api/contacts/conversation/?$ api/contacts.php?action=start_conversation [QSA,L]
     RewriteRule ^api/contacts/?$ api/contacts.php?action=list [QSA,L]
 

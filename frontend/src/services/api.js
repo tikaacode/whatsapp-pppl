@@ -139,6 +139,14 @@ export function fetchContacts() {
   return apiRequest('api/contacts.php?action=list');
 }
 
+export function addContactApi(phone, namaKontak) {
+  return apiRequest('api/contacts.php?action=add', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, nama_kontak: namaKontak }),
+  });
+}
+
 export function startConversation(contactId) {
   return apiRequest('api/contacts.php?action=start_conversation', {
     method: 'POST',

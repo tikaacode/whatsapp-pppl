@@ -18,6 +18,9 @@ if (basename($_SERVER['PHP_SELF'] ?? '') === 'contacts.php') {
             case 'list':
                 MessageController::listContacts($userId);
                 break;
+            case 'add':
+                MessageController::addContact($userId, $input);
+                break;
             case 'start_conversation':
                 MessageController::startConversation($userId, $input);
                 break;

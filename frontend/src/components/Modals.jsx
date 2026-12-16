@@ -1,5 +1,5 @@
-import React, { memo, useEffect, useRef } from 'react';
-import { Bell, BellOff, Camera, LogOut, Palette, Send, Trash2, X } from 'lucide-react';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Bell, BellOff, Camera, LogOut, Palette, Send, Trash2, UserPlus, X } from 'lucide-react';
 import { Y2K_THEMES } from '../data/themes';
 import {
   RetroAvatar,
@@ -12,9 +12,16 @@ export const NewChatModal = memo(function NewChatModal({
   contacts,
   onClose,
   onSelectContact,
+  onAddContact,
 }) {
+  const [newPhone, setNewPhone] = useState('');
+  const [newName, setNewName] = useState('');
+  const [addError, setAddError] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+
   useEffect(() => {
     if (!open) return undefined;
+    setAddError('');
     const handleKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
@@ -24,6 +31,31 @@ export const NewChatModal = memo(function NewChatModal({
 
   if (!open) return null;
 
+  const savedContacts = contacts.filter((c) => c.isSavedContact !== false);
+
+  const handleSubmitAdd = async (e) => {
+    e.preventDefault();
+    const phone = newPhone.trim();
+    const name = newName.trim();
+    if (!phone || !name) {
+      setAddError('Masukkan nomor telepon dan nama kontak.');
+      return;
+    }
+    setAddError('');
+    setIsAdding(true);
+    try {
+      const ok = await onAddContact(phone, name, { openAfterSave: true });
+      if (ok) {
+        setNewPhone('');
+        setNewName('');
+      }
+    } catch (err) {
+      setAddError(err.message || 'Gagal menambahkan kontak.');
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-[#111300]/35 backdrop-blur-[2px] flex items-center justify-center p-4 y2k-modal-backdrop"
@@ -31,9 +63,9 @@ export const NewChatModal = memo(function NewChatModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="y2k-modal-card y2k-sticker-pop rounded-[26px] w-full max-w-md overflow-hidden">
-        <div className="y2k-sidebar-header-bg px-5 py-3.5 border-b-[1.5px] border-[#111300] flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-[#111300]">Mulai Chat Baru</h3>
+      <div className="y2k-modal-card y2k-sticker-pop rounded-[26px] w-full max-w-md overflow-hidden max-h-[90dvh] flex flex-col">
+        <div className="y2k-sidebar-header-bg px-5 py-3.5 border-b-[1.5px] border-[#111300] flex items-center justify-between shrink-0">
+          <h3 className="text-sm font-extrabold text-[#111300]">Kontak &amp; Chat Baru</h3>
           <RetroCircleButton
             onClick={onClose}
             aria-label="Tutup daftar kontak"
@@ -43,37 +75,88 @@ export const NewChatModal = memo(function NewChatModal({
           </RetroCircleButton>
         </div>
 
-        <div className="p-4 space-y-2 max-h-80 overflow-y-auto no-scrollbar bg-white">
-          {contacts.length === 0 ? (
-            <div className="text-center py-6 text-xs font-semibold text-[var(--y2k-ink-muted)]">
-              Belum ada kontak tersedia.
+        <div className="p-4 space-y-4 overflow-y-auto no-scrollbar bg-white">
+          {/* Form Tambah Kontak Baru */}
+          <form
+            onSubmit={handleSubmitAdd}
+            className="p-3.5 rounded-2xl border-[1.5px] border-[#111300] bg-[var(--y2k-paper-tint)] space-y-2.5"
+          >
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] flex items-center gap-1.5">
+              <UserPlus className="w-3.5 h-3.5 text-[#111300]" />
+              <span>Tambah Kontak Baru</span>
             </div>
-          ) : (
-            contacts.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onSelectContact(c.id)}
-                className="w-full p-2.5 y2k-list-row flex items-center gap-3 text-left cursor-pointer"
-              >
-                <RetroAvatar
-                  initials={c.initials}
-                  seed={c.contactId || c.name}
-                  photoUrl={c.photoUrl}
-                  alt={c.name}
-                  size="sm"
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#111300] truncate">
-                    {c.name}
+            <div className="space-y-2">
+              <input
+                type="tel"
+                value={newPhone}
+                onChange={(e) => {
+                  setNewPhone(e.target.value);
+                  setAddError('');
+                }}
+                placeholder="Nomor telepon (mis. 081234567890)"
+                className="w-full y2k-input px-3.5 py-2 rounded-xl text-xs font-semibold bg-white"
+              />
+              <input
+                type="text"
+                maxLength={100}
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setAddError('');
+                }}
+                placeholder="Nama kontak (sesuai pilihan Anda)"
+                className="w-full y2k-input px-3.5 py-2 rounded-xl text-xs font-semibold bg-white"
+              />
+            </div>
+            {addError && (
+              <p className="text-[11px] font-bold text-rose-700 px-0.5">{addError}</p>
+            )}
+            <RetroPillButton
+              type="submit"
+              disabled={isAdding}
+              className="w-full py-2 text-xs"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{isAdding ? 'Menyimpan...' : 'Simpan Kontak & Mulai Chat'}</span>
+            </RetroPillButton>
+          </form>
+
+          {/* Daftar Kontak Tersimpan */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--y2k-ink-soft)] px-1">
+              Kontak Tersimpan ({savedContacts.length})
+            </div>
+            {savedContacts.length === 0 ? (
+              <div className="text-center py-5 text-xs font-semibold text-[var(--y2k-ink-muted)]">
+                Belum ada kontak tersimpan. Tambahkan nomor telepon terdaftar di atas untuk mulai chat.
+              </div>
+            ) : (
+              savedContacts.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onSelectContact(c.id)}
+                  className="w-full p-2.5 y2k-list-row flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <RetroAvatar
+                    initials={c.initials}
+                    seed={c.contactId || c.name}
+                    photoUrl={c.photoUrl}
+                    alt={c.name}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#111300] truncate">
+                      {c.name}
+                    </div>
+                    <div className="text-[11px] font-medium text-[var(--y2k-ink-muted)] truncate">
+                      {c.phone || c.statusText}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-medium text-[var(--y2k-ink-muted)] truncate">
-                    {c.phone || c.statusText}
-                  </div>
-                </div>
-              </button>
-            ))
-          )}
+                </button>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>
