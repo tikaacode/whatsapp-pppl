@@ -150,4 +150,82 @@ class EncryptionService
 
         return $bundle;
     }
+
+    /**
+     * Pastikan tabel tbl_kunci_vault tersedia (idempoten, aman untuk DB produksi yang sudah berjalan).
+     */
+    public static function ensureVaultTable(PDO $pdo): void
+    {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS tbl_kunci_vault (
+                id_pengguna  BIGINT    NOT NULL,
+                vault_blob   BLOB      NOT NULL,
+                updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (id_pengguna),
+                CONSTRAINT fk_kunci_vault_pengguna
+                    FOREIGN KEY (id_pengguna) REFERENCES tbl_pengguna (id_pengguna)
+                    ON DELETE CASCADE ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
+    }
+
+    /**
+     * Ambil Encrypted Key Vault milik pengguna aktif agar pasangan kunci E2EE konsisten lintas perangkat.
+     */
+    public static function getKeyVault(PDO $pdo, int $userId): ?array
+    {
+        self::ensureVaultTable($pdo);
+
+        $stmt = $pdo->prepare('
+            SELECT vault_blob
+            FROM tbl_kunci_vault
+            WHERE id_pengguna = :uid
+            LIMIT 1
+        ');
+        $stmt->execute([':uid' => $userId]);
+        $blob = $stmt->fetchColumn();
+        if ($blob === false || $blob === null) {
+            return null;
+        }
+
+        $json = self::decrypt($blob);
+        $decoded = json_decode($json, true);
+        if (!is_array($decoded) || empty($decoded['publicKeyB64']) || empty($decoded['privateJwk'])) {
+            return null;
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * Simpan Encrypted Key Vault milik pengguna (hanya jika belum ada agar tidak menimpa kunci lama lintas perangkat),
+     * lalu kembalikan vault otoritatif yang tersimpan di database.
+     */
+    public static function saveKeyVault(PDO $pdo, int $userId, array $vaultData): array
+    {
+        self::ensureVaultTable($pdo);
+
+        $payload = [
+            'publicKeyB64'    => (string)($vaultData['publicKeyB64'] ?? ''),
+            'privateJwk'      => $vaultData['privateJwk'] ?? null,
+            'signedPrekeyB64' => (string)($vaultData['signedPrekeyB64'] ?? ($vaultData['publicKeyB64'] ?? '')),
+            'oneTimePrekeyB64'=> (string)($vaultData['oneTimePrekeyB64'] ?? ($vaultData['publicKeyB64'] ?? '')),
+        ];
+
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
+        if ($json === false) {
+            throw new RuntimeException('Gagal mengodekan vault kunci E2EE.');
+        }
+
+        $encrypted = self::encrypt($json);
+        $stmt = $pdo->prepare('
+            INSERT IGNORE INTO tbl_kunci_vault (id_pengguna, vault_blob, updated_at)
+            VALUES (:uid, :blob, NOW())
+        ');
+        $stmt->bindValue(':uid', $userId, PDO::PARAM_INT);
+        $stmt->bindValue(':blob', $encrypted, PDO::PARAM_LOB);
+        $stmt->execute();
+
+        return self::getKeyVault($pdo, $userId) ?? $payload;
+    }
 }

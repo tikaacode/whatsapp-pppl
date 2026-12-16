@@ -6,11 +6,17 @@
  * Format envelope: "E2EE1.<senderPubB64>.<recipientPubB64>.<ivB64>.<cipherB64>"
  */
 
-import { fetchPublicKeyBundleApi, registerPublicKeysApi } from './api';
+import {
+  fetchKeyVaultApi,
+  fetchPublicKeyBundleApi,
+  registerPublicKeysApi,
+  saveKeyVaultApi,
+} from './api';
 
 const E2EE_PREFIX = 'E2EE1.';
 const peerKeyCache = new Map();
 const myKeyCache = new Map();
+const inFlightKeyPromises = new Map();
 
 function hasWebCrypto() {
   return (
@@ -89,9 +95,44 @@ async function deriveSharedAesKey(privateKey, peerPublicKeyB64) {
   );
 }
 
+async function hydrateIdentityFromPayload(payload) {
+  if (!payload || !payload.publicKeyB64 || !payload.privateJwk) {
+    return null;
+  }
+  try {
+    const privateKey = await importPrivateJwk(payload.privateJwk);
+    return {
+      publicKeyB64: payload.publicKeyB64,
+      privateJwk: payload.privateJwk,
+      privateKey,
+      signedPrekeyB64: payload.signedPrekeyB64 || payload.publicKeyB64,
+      oneTimePrekeyB64: payload.oneTimePrekeyB64 || payload.publicKeyB64,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalVault(userId, identity) {
+  try {
+    window.localStorage.setItem(
+      storageKey(userId),
+      JSON.stringify({
+        publicKeyB64: identity.publicKeyB64,
+        privateJwk: identity.privateJwk,
+        signedPrekeyB64: identity.signedPrekeyB64,
+        oneTimePrekeyB64: identity.oneTimePrekeyB64,
+      })
+    );
+  } catch {
+    // Ignore storage error
+  }
+}
+
 /**
- * Pastikan user aktif memiliki pasangan kunci ECDH P-256 lokal dan kunci publiknya
- * terdaftar di tbl_kunci_publik (identity_key, signed_prekey, one_time_prekey).
+ * Pastikan user aktif memiliki pasangan kunci ECDH P-256 yang tersinkron lewat
+ * Encrypted Key Vault (lintas perangkat) + cache localStorage (offline),
+ * dan kunci publiknya terdaftar di tbl_kunci_publik.
  */
 export async function ensureUserE2eeKeys(userId) {
   if (!userId || !hasWebCrypto()) return null;
@@ -100,75 +141,117 @@ export async function ensureUserE2eeKeys(userId) {
     return myKeyCache.get(userId);
   }
 
-  let stored = null;
-  try {
-    const raw = window.localStorage.getItem(storageKey(userId));
-    if (raw) {
-      stored = JSON.parse(raw);
-    }
-  } catch {
-    stored = null;
+  if (inFlightKeyPromises.has(userId)) {
+    return inFlightKeyPromises.get(userId);
   }
 
-  let identity;
-  let signedPrekeyB64;
-  let oneTimePrekeyB64;
-
-  if (stored && stored.publicKeyB64 && stored.privateJwk) {
+  const task = (async () => {
+    let localStored = null;
     try {
-      const privateKey = await importPrivateJwk(stored.privateJwk);
-      identity = {
-        publicKeyB64: stored.publicKeyB64,
-        privateJwk: stored.privateJwk,
-        privateKey,
-      };
-      signedPrekeyB64 = stored.signedPrekeyB64 || stored.publicKeyB64;
-      oneTimePrekeyB64 = stored.oneTimePrekeyB64 || stored.publicKeyB64;
+      const raw = window.localStorage.getItem(storageKey(userId));
+      if (raw) {
+        localStored = JSON.parse(raw);
+      }
     } catch {
-      stored = null;
+      localStored = null;
     }
-  }
 
-  if (!identity) {
-    identity = await generateEcdhKeyPairData();
-    const signedPrekey = await generateEcdhKeyPairData();
-    const oneTimePrekey = await generateEcdhKeyPairData();
-    signedPrekeyB64 = signedPrekey.publicKeyB64;
-    oneTimePrekeyB64 = oneTimePrekey.publicKeyB64;
+    const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+    let identity = null;
+    let serverVaultChecked = false;
+    let serverHasVault = false;
 
-    try {
-      window.localStorage.setItem(
-        storageKey(userId),
-        JSON.stringify({
+    // 1. Utamakan Encrypted Key Vault dari server agar HP, Laptop, dan browser baru
+    //    memakai pasangan kunci ECDH yang sama persis.
+    if (isOnline) {
+      try {
+        const vaultRes = await fetchKeyVaultApi();
+        serverVaultChecked = true;
+        const remoteVault = vaultRes?.data?.vault || null;
+        if (remoteVault) {
+          identity = await hydrateIdentityFromPayload(remoteVault);
+          if (identity) {
+            serverHasVault = true;
+            saveLocalVault(userId, identity);
+          }
+        }
+      } catch {
+        // Fallback ke localStorage bila jaringan/endpoint sedang bermasalah
+      }
+    }
+
+    // 2. Jika belum ada vault di server (atau offline), pakai kunci localStorage bila ada
+    if (!identity && localStored) {
+      identity = await hydrateIdentityFromPayload(localStored);
+    }
+
+    // 3. Jika benar-benar akun baru (belum ada di server maupun localStorage), generate baru
+    if (!identity) {
+      const generated = await generateEcdhKeyPairData();
+      const signedPrekey = await generateEcdhKeyPairData();
+      const oneTimePrekey = await generateEcdhKeyPairData();
+      identity = {
+        publicKeyB64: generated.publicKeyB64,
+        privateJwk: generated.privateJwk,
+        privateKey: generated.privateKey,
+        signedPrekeyB64: signedPrekey.publicKeyB64,
+        oneTimePrekeyB64: oneTimePrekey.publicKeyB64,
+      };
+      saveLocalVault(userId, identity);
+    }
+
+    // 4. Unggah ke Encrypted Key Vault server bila belum tersimpan di server
+    if (isOnline && serverVaultChecked && !serverHasVault) {
+      try {
+        const saveRes = await saveKeyVaultApi({
           publicKeyB64: identity.publicKeyB64,
           privateJwk: identity.privateJwk,
-          signedPrekeyB64,
-          oneTimePrekeyB64,
-        })
-      );
-    } catch {
-      // Ignore storage error
+          signedPrekeyB64: identity.signedPrekeyB64,
+          oneTimePrekeyB64: identity.oneTimePrekeyB64,
+        });
+        const authoritativeVault = saveRes?.data?.vault || null;
+        if (
+          authoritativeVault &&
+          authoritativeVault.publicKeyB64 &&
+          authoritativeVault.publicKeyB64 !== identity.publicKeyB64
+        ) {
+          const synced = await hydrateIdentityFromPayload(authoritativeVault);
+          if (synced) {
+            identity = synced;
+          }
+        }
+        saveLocalVault(userId, identity);
+      } catch {
+        // Tetap lanjut dengan kunci lokal
+      }
     }
-  }
 
-  const record = {
-    publicKeyB64: identity.publicKeyB64,
-    privateKey: identity.privateKey,
-  };
-  myKeyCache.set(userId, record);
+    const record = {
+      publicKeyB64: identity.publicKeyB64,
+      privateKey: identity.privateKey,
+    };
+    myKeyCache.set(userId, record);
 
-  // Sinkronkan kunci publik ke tbl_kunci_publik di server (idempoten, non-blocking)
+    // 5. Sinkronkan kunci publik ke tbl_kunci_publik di server (idempoten, non-blocking)
+    try {
+      await registerPublicKeysApi({
+        identity_key: identity.publicKeyB64,
+        signed_prekey: identity.signedPrekeyB64,
+        one_time_prekey: identity.oneTimePrekeyB64,
+      });
+    } catch {
+      // Tetap lanjut bila offline/sementara gagal
+    }
+
+    return record;
+  })();
+
+  inFlightKeyPromises.set(userId, task);
   try {
-    await registerPublicKeysApi({
-      identity_key: identity.publicKeyB64,
-      signed_prekey: signedPrekeyB64,
-      one_time_prekey: oneTimePrekeyB64,
-    });
-  } catch {
-    // Tetap lanjut bila offline/sementara gagal
+    return await task;
+  } finally {
+    inFlightKeyPromises.delete(userId);
   }
-
-  return record;
 }
 
 export async function getPeerIdentityKey(peerUserId, forceRefresh = false) {
@@ -232,18 +315,18 @@ export async function decryptMessageIfNeeded(myUserId, text) {
   }
 
   if (!hasWebCrypto() || !myUserId) {
-    return 'ðŸ”’ [Pesan terenkripsi E2EE â€” buka lewat HTTPS untuk mendekripsi]';
+    return '🔒 [Pesan terenkripsi E2EE — buka lewat HTTPS untuk mendekripsi]';
   }
 
   try {
     const parts = text.slice(E2EE_PREFIX.length).split('.');
     if (parts.length !== 4) {
-      return 'ðŸ”’ [Format pesan E2EE tidak valid]';
+      return '🔒 [Format pesan E2EE tidak valid]';
     }
     const [senderPubB64, recipientPubB64, ivB64, cipherB64] = parts;
     const myKeys = await ensureUserE2eeKeys(myUserId);
     if (!myKeys) {
-      return 'ðŸ”’ [Kunci enkripsi perangkat belum tersedia]';
+      return '🔒 [Kunci enkripsi perangkat belum tersedia]';
     }
 
     let otherPubB64 = null;
@@ -252,7 +335,7 @@ export async function decryptMessageIfNeeded(myUserId, text) {
     } else if (myKeys.publicKeyB64 === recipientPubB64) {
       otherPubB64 = senderPubB64;
     } else {
-      return 'ðŸ”’ [Pesan terenkripsi dari perangkat/sesi sebelumnya]';
+      return '🔒 [Pesan terenkripsi dari perangkat/sesi sebelumnya]';
     }
 
     const aesKey = await deriveSharedAesKey(myKeys.privateKey, otherPubB64);
@@ -263,6 +346,6 @@ export async function decryptMessageIfNeeded(myUserId, text) {
     );
     return new TextDecoder().decode(plainBuf);
   } catch {
-    return 'ðŸ”’ [Pesan terenkripsi dari perangkat/sesi sebelumnya]';
+    return '🔒 [Pesan terenkripsi dari perangkat/sesi sebelumnya]';
   }
 }

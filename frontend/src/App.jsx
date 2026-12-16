@@ -623,7 +623,7 @@ export default function App() {
             setSettingsProfileName(me.data.nama_profil || '');
             setSettingsProfileAbout(me.data.about || '');
             setIsAuthenticated(true);
-            ensureUserE2eeKeys(Number(me.data.id_pengguna));
+            await ensureUserE2eeKeys(Number(me.data.id_pengguna));
             getPushStatus().then(setPushStatus);
             await loadWorkspaceData({ autoSelectFirst: true });
           }
@@ -874,7 +874,7 @@ export default function App() {
         setActiveTab('CHAT');
         setRightPaneMode('CHAT');
         setMobileRightView(null);
-        ensureUserE2eeKeys(Number(userData.id_pengguna));
+        await ensureUserE2eeKeys(Number(userData.id_pengguna));
         getPushStatus().then(setPushStatus);
         await loadWorkspaceData({ autoSelectFirst: true });
         showToast(`Selamat datang di WhatsApp, ${userData.nama_profil || 'Pengguna'}`);
@@ -937,7 +937,7 @@ export default function App() {
         const savedPhoto = res.data.foto_profil || '';
         setHasProfilePhoto(Boolean(savedPhoto));
         setProfilePhotoPreview(savedPhoto);
-        ensureUserE2eeKeys(Number(res.data.id_pengguna));
+        await ensureUserE2eeKeys(Number(res.data.id_pengguna));
       }
       setProfilePhotoFile(null);
       setRemoveProfilePhoto(false);

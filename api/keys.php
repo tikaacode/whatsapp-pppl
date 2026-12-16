@@ -5,6 +5,8 @@
  * Endpoint:
  *   POST api/keys.php?action=register             -> simpan identity_key, signed_prekey, one_time_prekey
  *   GET  api/keys.php?action=bundle&user_id={id}  -> ambil bundel kunci publik milik kontak target
+ *   GET  api/keys.php?action=vault                -> ambil Encrypted Key Vault milik pengguna aktif
+ *   POST api/keys.php?action=save_vault           -> simpan Encrypted Key Vault milik pengguna aktif (jika belum ada)
  */
 
 require_once __DIR__ . '/auth.php';
@@ -65,6 +67,43 @@ if (basename($_SERVER['PHP_SELF'] ?? '') === 'keys.php') {
                 SessionService::jsonResponse([
                     'success' => true,
                     'data'    => $bundle,
+                ]);
+                break;
+
+            case 'vault':
+                $vault = EncryptionService::getKeyVault($pdo, $userId);
+                SessionService::jsonResponse([
+                    'success' => true,
+                    'data'    => [
+                        'vault' => $vault,
+                    ],
+                ]);
+                break;
+
+            case 'save_vault':
+                SessionService::requirePostMethod('Gunakan metode POST untuk menyimpan vault kunci E2EE.');
+                $vaultInput = $input['vault'] ?? null;
+                if (
+                    !is_array($vaultInput)
+                    || empty($vaultInput['publicKeyB64'])
+                    || !is_string($vaultInput['publicKeyB64'])
+                    || strlen($vaultInput['publicKeyB64']) > 1024
+                    || empty($vaultInput['privateJwk'])
+                    || !is_array($vaultInput['privateJwk'])
+                ) {
+                    SessionService::jsonResponse([
+                        'success' => false,
+                        'message' => 'Data vault kunci E2EE tidak valid.',
+                    ], 400);
+                }
+
+                $storedVault = EncryptionService::saveKeyVault($pdo, $userId, $vaultInput);
+                SessionService::jsonResponse([
+                    'success' => true,
+                    'message' => 'Vault kunci E2EE berhasil disinkronkan.',
+                    'data'    => [
+                        'vault' => $storedVault,
+                    ],
                 ]);
                 break;
 

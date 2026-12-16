@@ -413,7 +413,7 @@ class MessageController
                 ? (string)$savedName
                 : (string)($_SESSION['user_phone'] ?? 'WhatsApp');
 
-            $isClientE2ee = str_starts_with($text, 'E2EE1:');
+            $isClientE2ee = str_starts_with($text, 'E2EE1.') || str_starts_with($text, 'E2EE1:');
             $pushBody = $isClientE2ee
                 ? 'Pesan terenkripsi end-to-end baru'
                 : mb_substr($text, 0, 120);

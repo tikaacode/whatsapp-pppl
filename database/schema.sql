@@ -150,3 +150,14 @@ CREATE TABLE IF NOT EXISTS tbl_push_subscription (
         FOREIGN KEY (id_pengguna) REFERENCES tbl_pengguna (id_pengguna)
         ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE IF NOT EXISTS tbl_kunci_vault (
+    id_pengguna  BIGINT    NOT NULL,
+    vault_blob   BLOB      NOT NULL,
+    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_pengguna),
+    CONSTRAINT fk_kunci_vault_pengguna
+        FOREIGN KEY (id_pengguna) REFERENCES tbl_pengguna (id_pengguna)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

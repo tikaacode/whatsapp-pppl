@@ -109,6 +109,18 @@ export function fetchPublicKeyBundleApi(userId) {
   return apiRequest(`api/keys.php?action=bundle&user_id=${encodeURIComponent(userId)}`);
 }
 
+export function fetchKeyVaultApi() {
+  return apiRequest('api/keys.php?action=vault');
+}
+
+export function saveKeyVaultApi(vault) {
+  return apiRequest('api/keys.php?action=save_vault', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vault }),
+  });
+}
+
 export function fetchVapidPublicKeyApi() {
   return apiRequest('api/notifications.php?action=vapid_public_key');
 }
