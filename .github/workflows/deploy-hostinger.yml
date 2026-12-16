@@ -54,13 +54,23 @@ jobs:
         run: |
           SSH_PORT="${PORT:-65002}"
           TARGET_PATH="${REMOTE_PATH:-/home/u227429118/domains/whatsnew.dpdns.org/public_html}"
+          SSH_CMD="ssh -4 -i ~/.ssh/hostinger_deploy -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=10 -o ServerAliveCountMax=3"
 
-          rsync -avz --delete \
-            -e "ssh -i ~/.ssh/hostinger_deploy -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new" \
-            --exclude 'uploads/' \
-            --exclude 'uploads/**' \
-            --exclude 'config/database.local.php' \
-            --exclude 'config/vapid.local.php' \
-            --exclude 'config/.htaccess' \
-            --exclude 'robots.txt' \
-            _stage/ "${USER}@${HOST}:${TARGET_PATH}/"
+          for attempt in 1 2 3; do
+            echo "Deploying via rsync (attempt ${attempt}/3)..."
+            if rsync -avz --delete \
+              -e "${SSH_CMD}" \
+              --exclude 'uploads/' \
+              --exclude 'uploads/**' \
+              --exclude 'config/database.local.php' \
+              --exclude 'config/vapid.local.php' \
+              --exclude 'config/.htaccess' \
+              --exclude 'robots.txt' \
+              _stage/ "${USER}@${HOST}:${TARGET_PATH}/"; then
+              echo "Deploy succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          exit 1
